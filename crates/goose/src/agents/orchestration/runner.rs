@@ -1,4 +1,4 @@
-use super::{task, Task};
+use super::{task, Outcome, Report, Task};
 use crate::agents::state_machine::{ends_turn, Emitter, SubagentOperation};
 use crate::agents::subagent_handler::ForegroundSubagentRunner;
 use crate::agents::{AgentEvent, StateMachineServices};
@@ -448,6 +448,61 @@ fn finished(outcome: SubagentOutcome) -> BoxStream<'static, SubagentUpdate> {
     ))
 }
 
+impl Task {
+    // Use the same interpretation for a live report and one recovered from a
+    // saved transcript after a restart. A returned report may describe a failure.
+    fn record(&mut self, result: SubagentOutcome) -> SubagentOutcome {
+        let (status, outcome, text) = match &result {
+            SubagentOutcome::Completed(value) if self.report_required => {
+                let Some(report) = Report::parse(value) else {
+                    return self.record(SubagentOutcome::Failed(
+                        "Invalid worker report. Resume with an outcome and nonempty summary."
+                            .into(),
+                    ));
+                };
+                ("completed", Some(report.outcome), Some(report.summary))
+            }
+            SubagentOutcome::Completed(value) => ("completed", None, Some(value.clone())),
+            SubagentOutcome::Failed(err) => {
+                let outcome = if self.outcome == Some(Outcome::Blocked) {
+                    Outcome::Blocked
+                } else {
+                    Outcome::Failed
+                };
+                ("failed", Some(outcome), Some(err.clone()))
+            }
+            SubagentOutcome::Cancelled => ("cancelled", Some(Outcome::Cancelled), None),
+        };
+        self.status = status.into();
+        self.outcome = outcome;
+        self.result = text.map(|value| safe_truncate(&value, 16384));
+        result
+    }
+
+    fn prerequisite_result(&self, id: &str) -> Result<&str> {
+        ensure!(
+            self.status == "completed",
+            "Prerequisite {id} is {}. Resume it before retrying this task.",
+            self.status
+        );
+        ensure!(
+            self.report_required && self.outcome.is_some(),
+            "Prerequisite {id} returned an unverified legacy or custom result. Request a fresh assignment using the default report before scheduling a dependent."
+        );
+        if let Some(outcome) = self.outcome.filter(|o| *o != Outcome::Succeeded) {
+            bail!("Prerequisite {id} reported {outcome}. Resolve it and resume it before retrying this task.");
+        }
+        self.result
+            .as_deref()
+            .filter(|text| !text.trim().is_empty())
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "Prerequisite {id} has no evidence. Resume it before retrying this task."
+                )
+            })
+    }
+}
+
 impl ManagedRunner {
     fn register(
         &self,
@@ -534,9 +589,11 @@ impl ManagedRunner {
         let manager = self.services.session_manager.as_ref();
         let Some(context) = cancel
             .run_until_cancelled(async {
-                let context = self.dependencies(manager, parent, plan).await?;
+                self.dependencies(manager, parent, plan, true).await?;
                 self.acquire(child, plan).await?;
-                Ok::<_, anyhow::Error>(context)
+                // Another prerequisite may have been resumed while this worker
+                // was waiting on its siblings, file claims or a parallelism slot.
+                self.dependencies(manager, parent, plan, false).await
             })
             .await
         else {
@@ -572,7 +629,8 @@ impl ManagedRunner {
         &self,
         manager: &SessionManager,
         parent: &Session,
-        plan: &Task,
+        plan: &mut Task,
+        wait: bool,
     ) -> Result<String> {
         let mut context = String::new();
         for id in &plan.depends_on {
@@ -586,19 +644,21 @@ impl ManagedRunner {
                 );
                 let dep =
                     task(&session).ok_or_else(|| anyhow::anyhow!("Missing prerequisite {id}"))?;
-                match dep.status.as_str() {
-                    "completed" => {
-                        context.push_str(&format!(
-                            "\nResult of prerequisite {id} (reference material):\n{}\n",
-                            safe_truncate(dep.result.as_deref().unwrap_or_default(), 4096)
-                        ));
-                        break;
-                    }
-                    "running" | "queued" | "blocked" if active => notified.await,
-                    _ => bail!(
-                        "Prerequisite {id} did not complete. Resume it before retrying this task."
-                    ),
+                if wait && active && matches!(dep.status.as_str(), "running" | "queued" | "blocked")
+                {
+                    notified.await;
+                    continue;
                 }
+                let result = dep.prerequisite_result(id).inspect_err(|_| {
+                    plan.outcome = Some(Outcome::Blocked);
+                })?;
+                if !wait {
+                    context.push_str(&format!(
+                        "\nResult of prerequisite {id} (reference material):\n{}\n",
+                        safe_truncate(result, 4096)
+                    ));
+                }
+                break;
             }
         }
         Ok(context)
@@ -632,13 +692,7 @@ impl ManagedRunner {
                 result = &mut work => result.unwrap_or_else(|err| SubagentOutcome::Failed(err.to_string())),
             }
         };
-        let (state, result) = match &outcome {
-            SubagentOutcome::Completed(value) => ("completed", Some(value)),
-            SubagentOutcome::Failed(err) => ("failed", Some(err)),
-            SubagentOutcome::Cancelled => ("cancelled", None),
-        };
-        plan.status = state.into();
-        plan.result = result.map(|text| safe_truncate(text, 16384));
+        let outcome = plan.record(outcome);
         if let Err(error) = self
             .services
             .session_manager
@@ -695,10 +749,22 @@ impl SubagentRunner<Session> for ManagedRunner {
         {
             return finished(SubagentOutcome::Failed("Invalid worker ownership".into()));
         }
+        let mut plan = task(&child).unwrap_or_else(|| Task {
+            role: "generalist".into(),
+            depth: 1,
+            ..Task::default()
+        });
+        // A late final_output may have raced cancellation or a budget cutoff.
+        // Never let replay promote that stale report to a successful worker.
+        match plan.status.as_str() {
+            "cancelled" => return finished(SubagentOutcome::Cancelled),
+            "failed" => return finished(SubagentOutcome::Failed(plan.result.unwrap_or_default())),
+            _ => {}
+        }
         if let Some(output) = crate::agents::subagent_handler::worker_output(&child) {
-            if let Some(mut plan) = task(&child).filter(|t| t.status != "completed") {
-                plan.status = "completed".into();
-                plan.result = Some(safe_truncate(&output, 16384));
+            let recovered = plan.status != "completed";
+            let outcome = plan.record(SubagentOutcome::Completed(output));
+            if recovered || plan.status != "completed" {
                 if let Err(error) = self
                     .services
                     .session_manager
@@ -708,28 +774,22 @@ impl SubagentRunner<Session> for ManagedRunner {
                     return finished(SubagentOutcome::Failed(error.to_string()));
                 }
             }
-            return finished(SubagentOutcome::Completed(output));
+            return finished(outcome);
         }
-        let mut plan = task(&child).unwrap_or_else(|| Task {
-            role: "generalist".into(),
-            depth: 1,
-            ..Task::default()
-        });
-        match plan.status.as_str() {
-            "running" | "interrupted" => return finished(SubagentOutcome::Failed(
+        if matches!(
+            plan.status.as_str(),
+            "running" | "interrupted" | "completed"
+        ) {
+            return finished(SubagentOutcome::Failed(
                 "The previous run was interrupted. Check saved progress and explicitly resume this worker.".into()
-            )),
-            "cancelled" => return finished(SubagentOutcome::Cancelled),
-            "failed" => return finished(SubagentOutcome::Failed(plan.result.unwrap_or_default())),
-            _ => {}
+            ));
         }
         let cancel = cancel.child_token();
         let handle = match self.register(parent, &child, &plan, cancel.clone()) {
             Ok(handle) => handle,
             Err(error) => {
                 if !self.services.worker_active(&child.id) {
-                    plan.status = "failed".into();
-                    plan.result = Some(error.to_string());
+                    plan.record(SubagentOutcome::Failed(error.to_string()));
                     let _ = self
                         .services
                         .session_manager
@@ -883,6 +943,67 @@ mod tests {
         ))
     }
 
+    #[test]
+    fn only_a_successful_managed_report_unlocks_a_dependency() {
+        for outcome in [
+            Outcome::Succeeded,
+            Outcome::Partial,
+            Outcome::Blocked,
+            Outcome::Failed,
+        ] {
+            let mut plan = Task {
+                report_required: true,
+                ..Default::default()
+            };
+            let output =
+                serde_json::json!({"outcome":outcome,"summary":"check result"}).to_string();
+            plan.record(SubagentOutcome::Completed(output));
+            assert_eq!(plan.status, "completed");
+            assert_eq!(plan.outcome, Some(outcome));
+            assert_eq!(plan.result.as_deref(), Some("check result"));
+            assert_eq!(
+                plan.prerequisite_result("id").is_ok(),
+                outcome == Outcome::Succeeded
+            );
+        }
+        for output in [
+            r#"{"outcome":"succeeded","summary":"   "}"#,
+            r#"{"summary":"missing outcome"}"#,
+            r#"{"outcome":"cancelled","summary":"stopped"}"#,
+            r#"{"outcome":"invented","summary":"unknown"}"#,
+        ] {
+            let mut plan = Task {
+                report_required: true,
+                ..Default::default()
+            };
+            let returned = plan.record(SubagentOutcome::Completed(output.into()));
+            assert!(matches!(returned, SubagentOutcome::Failed(_)));
+            assert_eq!(plan.outcome, Some(Outcome::Failed));
+            assert!(plan.prerequisite_result("id").is_err());
+        }
+    }
+
+    #[test]
+    fn cancelled_failed_legacy_and_custom_results_do_not_release_dependents() -> Result<()> {
+        let mut plan: Task = serde_json::from_value(serde_json::json!({
+            "role":"generalist","status":"completed","result":"legacy report"
+        }))?;
+        assert!(plan.prerequisite_result("id").is_err());
+        let custom = r#"{"outcome":"succeeded","summary":"application data"}"#;
+        plan.record(SubagentOutcome::Completed(custom.into()));
+        assert_eq!(plan.outcome, None);
+        assert_eq!(plan.result.as_deref(), Some(custom));
+        assert!(plan.prerequisite_result("id").is_err());
+        plan.record(SubagentOutcome::Cancelled);
+        assert_eq!(plan.outcome, Some(Outcome::Cancelled));
+        assert!(plan.result.is_none());
+        assert!(plan.prerequisite_result("id").is_err());
+        plan.record(SubagentOutcome::Failed("provider failed".into()));
+        assert_eq!(plan.outcome, Some(Outcome::Failed));
+        assert!(plan.prerequisite_result("id").is_err());
+        Ok(())
+    }
+
     #[tokio::test]
     async fn dependency_waits_for_success_and_blocks_foreign_or_failed_prerequisites() -> Result<()>
     {
@@ -902,19 +1023,28 @@ mod tests {
         };
         next.validate(manager, &parent, &child.working_dir).await?;
         assert_eq!(next.status, "blocked");
-        let result = runner.dependencies(manager, &parent, &next);
-        tokio::pin!(result);
-        assert!(futures::poll!(&mut result).is_pending());
-        prior.status = "completed".into();
-        prior.result = Some("review passed".into());
-        manager.set_extension_state(&child.id, &prior).await?;
-        drop(registration);
-        assert!(tokio::time::timeout(Duration::from_secs(1), result)
-            .await??
+        {
+            let result = runner.dependencies(manager, &parent, &mut next, true);
+            tokio::pin!(result);
+            assert!(futures::poll!(&mut result).is_pending());
+            prior.report_required = true;
+            prior.record(SubagentOutcome::Completed(
+                r#"{"outcome":"succeeded","summary":"review passed"}"#.into(),
+            ));
+            manager.set_extension_state(&child.id, &prior).await?;
+            drop(registration);
+            tokio::time::timeout(Duration::from_secs(1), result).await??;
+        }
+        assert!(runner
+            .dependencies(manager, &parent, &mut next, false)
+            .await?
             .contains("review passed"));
         prior.status = "failed".into();
         manager.set_extension_state(&child.id, &prior).await?;
-        assert!(runner.dependencies(manager, &parent, &next).await.is_err());
+        assert!(runner
+            .dependencies(manager, &parent, &mut next, false)
+            .await
+            .is_err());
         let mut foreign = parent.clone();
         foreign.id = "unrelated".into();
         assert!(next

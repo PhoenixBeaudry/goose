@@ -4472,9 +4472,6 @@
   "team.close": {
     "defaultMessage": "关闭智能体面板"
   },
-  "team.completed": {
-    "defaultMessage": "已完成"
-  },
   "team.confirm": {
     "defaultMessage": "停止智能体？"
   },
@@ -4491,7 +4488,7 @@
     "defaultMessage": "将智能体面板停靠到侧边"
   },
   "team.done": {
-    "defaultMessage": "已完成 {done}/{total}"
+    "defaultMessage": "{done}/{total} 成功"
   },
   "team.error": {
     "defaultMessage": "错误"
@@ -4550,6 +4547,12 @@
   "team.parent": {
     "defaultMessage": "分配者"
   },
+  "team.partial": {
+    "defaultMessage": "部分完成"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "等待前置任务"
+  },
   "team.prompt": {
     "defaultMessage": "指令"
   },
@@ -4586,6 +4589,9 @@
   "team.stopping": {
     "defaultMessage": "已请求停止"
   },
+  "team.succeeded": {
+    "defaultMessage": "成功"
+  },
   "team.title": {
     "defaultMessage": "智能体"
   },
@@ -4600,6 +4606,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "工具结果"
+  },
+  "team.unverified": {
+    "defaultMessage": "未验证"
   },
   "team.updated": {
     "defaultMessage": "上次更新"

@@ -4472,9 +4472,6 @@
   "team.close": {
     "defaultMessage": "Đóng bảng tác nhân"
   },
-  "team.completed": {
-    "defaultMessage": "Đã xong"
-  },
   "team.confirm": {
     "defaultMessage": "Dừng tác nhân?"
   },
@@ -4491,7 +4488,7 @@
     "defaultMessage": "Ghim bảng tác nhân vào bên cạnh"
   },
   "team.done": {
-    "defaultMessage": "Đã xong {done}/{total}"
+    "defaultMessage": "{done}/{total} thành công"
   },
   "team.error": {
     "defaultMessage": "Lỗi"
@@ -4550,6 +4547,12 @@
   "team.parent": {
     "defaultMessage": "Người giao"
   },
+  "team.partial": {
+    "defaultMessage": "Một phần"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "Đang chờ tác vụ khác"
+  },
   "team.prompt": {
     "defaultMessage": "Chỉ dẫn"
   },
@@ -4586,6 +4589,9 @@
   "team.stopping": {
     "defaultMessage": "Đã yêu cầu dừng"
   },
+  "team.succeeded": {
+    "defaultMessage": "Thành công"
+  },
   "team.title": {
     "defaultMessage": "Tác nhân"
   },
@@ -4600,6 +4606,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "Kết quả công cụ"
+  },
+  "team.unverified": {
+    "defaultMessage": "Chưa xác minh"
   },
   "team.updated": {
     "defaultMessage": "Cập nhật lần cuối"

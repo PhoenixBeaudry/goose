@@ -4472,9 +4472,6 @@
   "team.close": {
     "defaultMessage": "एजेंट पैनल बंद करें"
   },
-  "team.completed": {
-    "defaultMessage": "पूरा हुआ"
-  },
   "team.confirm": {
     "defaultMessage": "एजेंट को रोकें?"
   },
@@ -4491,7 +4488,7 @@
     "defaultMessage": "एजेंट पैनल को किनारे पर लगाएँ"
   },
   "team.done": {
-    "defaultMessage": "{total} में से {done} पूरे"
+    "defaultMessage": "{total} में से {done} सफल"
   },
   "team.error": {
     "defaultMessage": "त्रुटि"
@@ -4550,6 +4547,12 @@
   "team.parent": {
     "defaultMessage": "कार्य सौंपने वाला"
   },
+  "team.partial": {
+    "defaultMessage": "आंशिक"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "अन्य कार्यों की प्रतीक्षा"
+  },
   "team.prompt": {
     "defaultMessage": "निर्देश"
   },
@@ -4586,6 +4589,9 @@
   "team.stopping": {
     "defaultMessage": "रोकने का अनुरोध किया गया"
   },
+  "team.succeeded": {
+    "defaultMessage": "सफल"
+  },
   "team.title": {
     "defaultMessage": "एजेंट"
   },
@@ -4600,6 +4606,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "टूल का परिणाम"
+  },
+  "team.unverified": {
+    "defaultMessage": "असत्यापित"
   },
   "team.updated": {
     "defaultMessage": "आखिरी अपडेट"

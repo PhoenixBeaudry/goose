@@ -4472,9 +4472,6 @@
   "team.close": {
     "defaultMessage": "Ajan panelini kapat"
   },
-  "team.completed": {
-    "defaultMessage": "Tamamlandı"
-  },
   "team.confirm": {
     "defaultMessage": "Ajan durdurulsun mu?"
   },
@@ -4491,7 +4488,7 @@
     "defaultMessage": "Ajan panelini yana sabitle"
   },
   "team.done": {
-    "defaultMessage": "{total} görevden {done} tanesi tamamlandı"
+    "defaultMessage": "{total} görevden {done} tanesi başarılı"
   },
   "team.error": {
     "defaultMessage": "Hata"
@@ -4550,6 +4547,12 @@
   "team.parent": {
     "defaultMessage": "Atayan"
   },
+  "team.partial": {
+    "defaultMessage": "Kısmi"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "Diğer görevler bekleniyor"
+  },
   "team.prompt": {
     "defaultMessage": "Talimatlar"
   },
@@ -4586,6 +4589,9 @@
   "team.stopping": {
     "defaultMessage": "Durdurma istendi"
   },
+  "team.succeeded": {
+    "defaultMessage": "Başarılı"
+  },
   "team.title": {
     "defaultMessage": "Ajanlar"
   },
@@ -4600,6 +4606,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "Araç sonucu"
+  },
+  "team.unverified": {
+    "defaultMessage": "Doğrulanmadı"
   },
   "team.updated": {
     "defaultMessage": "Son güncelleme"

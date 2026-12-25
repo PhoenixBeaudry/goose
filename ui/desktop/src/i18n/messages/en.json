@@ -4661,9 +4661,6 @@
   "team.close": {
     "defaultMessage": "Close agent panel"
   },
-  "team.completed": {
-    "defaultMessage": "Completed"
-  },
   "team.confirm": {
     "defaultMessage": "Stop agent?"
   },
@@ -4680,7 +4677,7 @@
     "defaultMessage": "Dock agent panel"
   },
   "team.done": {
-    "defaultMessage": "{done} of {total} completed"
+    "defaultMessage": "{done} of {total} succeeded"
   },
   "team.error": {
     "defaultMessage": "Error"
@@ -4739,6 +4736,12 @@
   "team.parent": {
     "defaultMessage": "Assigned by"
   },
+  "team.partial": {
+    "defaultMessage": "Partial"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "Waiting on tasks"
+  },
   "team.prompt": {
     "defaultMessage": "Instructions"
   },
@@ -4775,6 +4778,9 @@
   "team.stopping": {
     "defaultMessage": "Stop requested"
   },
+  "team.succeeded": {
+    "defaultMessage": "Succeeded"
+  },
   "team.title": {
     "defaultMessage": "Agents"
   },
@@ -4789,6 +4795,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "Tool result"
+  },
+  "team.unverified": {
+    "defaultMessage": "Unverified"
   },
   "team.updated": {
     "defaultMessage": "Last update"

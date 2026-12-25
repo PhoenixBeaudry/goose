@@ -411,6 +411,10 @@ export type AgentWorker = {
     background: boolean;
     external: boolean;
     status: AgentWorkerStatus;
+    /**
+     * Absent while active or when an older worker or custom recipe did not declare an outcome.
+     */
+    outcome?: AgentWorkerOutcome | null;
     provider: string;
     model: string;
     createdAt: string;
@@ -427,6 +431,11 @@ export type AgentWorker = {
 };
 
 export type AgentWorkerStatus = 'queued' | 'blocked' | 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+
+/**
+ * The result of the task, independent of whether the worker finished reporting.
+ */
+export type AgentWorkerOutcome = 'succeeded' | 'partial' | 'blocked' | 'failed' | 'cancelled';
 
 /**
  * User-visible text only. Binary content, private reasoning and tool metadata are excluded.

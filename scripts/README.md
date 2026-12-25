@@ -2,6 +2,10 @@
 
 This directory contains scripts for running and analyzing Goose benchmarks.
 
+## benchmark_delegation.py
+
+[Compare two Goose builds](./benchmark_delegation.md) on synthetic delegation tasks using real model inference and deterministic scoring.
+
 ## run-benchmarks.sh
 
 This script runs Goose benchmarks across multiple provider:model pairs and analyzes the results.

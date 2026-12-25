@@ -24,6 +24,10 @@ static TEMPLATE_REGISTRY: &[(&str, &str)] = &[
         "Asks the model to summarize the conversation it is in when context limits are reached",
     ),
     (
+        "coordinator.md",
+        "Delegation and verification guidance when the Summon delegate tool is available",
+    ),
+    (
         "subagent_system.md",
         "System prompt for subagents spawned to handle specific tasks",
     ),

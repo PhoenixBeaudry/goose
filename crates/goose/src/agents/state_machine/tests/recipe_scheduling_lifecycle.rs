@@ -280,8 +280,10 @@ async fn final_output_beside_delegate_is_not_shown_before_the_subagent_runs() ->
             json!({ "result": "early" }),
         ),
     ]);
-    api.on("Find the answer")
-        .call(FINAL_OUTPUT_TOOL_NAME, json!({ "summary": "found it" }));
+    api.on("Find the answer").call(
+        FINAL_OUTPUT_TOOL_NAME,
+        json!({ "outcome": "succeeded", "summary": "found it" }),
+    );
     api.on("found it")
         .call(FINAL_OUTPUT_TOOL_NAME, json!({ "result": "final" }));
 

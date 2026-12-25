@@ -894,7 +894,7 @@ async fn a_subagent_runs_the_parents_hooks_and_is_released_when_it_finishes() ->
         .call("shell", json!({ "command": "echo marker-from-subagent" }));
     api.on("marker-from-subagent").call(
         oi_kit_agent::final_output::FINAL_OUTPUT_TOOL_NAME,
-        json!({ "summary": "printed it" }),
+        json!({"outcome": "succeeded", "summary": "printed it"}),
     );
     api.on("printed it").reply("the subagent printed it");
 
@@ -996,7 +996,7 @@ async fn a_subagent_fires_the_prompt_hooks_for_its_task_and_each_resume() -> Res
     );
     api.on("name the planets").call(
         oi_kit_agent::final_output::FINAL_OUTPUT_TOOL_NAME,
-        json!({ "summary": "planets named" }),
+        json!({"outcome": "succeeded", "summary": "planets named"}),
     );
     api.on("planets named").reply("delegated");
     reply_messages(
@@ -1016,7 +1016,7 @@ async fn a_subagent_fires_the_prompt_hooks_for_its_task_and_each_resume() -> Res
     );
     api.on("now list the colors").call(
         oi_kit_agent::final_output::FINAL_OUTPUT_TOOL_NAME,
-        json!({ "summary": "colors listed" }),
+        json!({"outcome": "succeeded", "summary": "colors listed"}),
     );
     api.on("colors listed").reply("resumed");
     reply_messages(
@@ -1058,7 +1058,7 @@ async fn a_subagent_asks_the_parents_client_for_approval_in_the_parents_mode() -
         .call("shell", json!({ "command": "echo marker-from-subagent" }));
     api.on("marker-from-subagent").call(
         oi_kit_agent::final_output::FINAL_OUTPUT_TOOL_NAME,
-        json!({ "summary": "printed it" }),
+        json!({"outcome": "succeeded", "summary": "printed it"}),
     );
     api.on("printed it").reply("the subagent printed it");
 
@@ -1098,11 +1098,11 @@ async fn nested_delegation_forwards_leaf_approvals_and_applies_role_instructions
         .call("shell", json!({"command":"printf 'nested-%s' verified"}));
     api.on("nested-verified").call(
         oi_kit_agent::final_output::FINAL_OUTPUT_TOOL_NAME,
-        json!({"summary":"leaf verified"}),
+        json!({"outcome": "succeeded", "summary": "leaf verified"}),
     );
     api.on("leaf verified").call(
         oi_kit_agent::final_output::FINAL_OUTPUT_TOOL_NAME,
-        json!({"summary":"coordinator verified"}),
+        json!({"outcome": "succeeded", "summary": "coordinator verified"}),
     );
     api.on("coordinator verified")
         .reply("verification complete");
@@ -1115,7 +1115,7 @@ async fn nested_delegation_forwards_leaf_approvals_and_applies_role_instructions
         .iter()
         .find(|call| call.system_contains("Report the observed marker value"))
         .expect("the tester received its acceptance criteria");
-    assert!(tester.system_contains("Verify the changes"));
+    assert!(tester.system_contains("Report commands, observed results and remaining gaps"));
     assert!(tester.advertises_tool("shell"));
     assert!(!tester.advertises_tool("delegate"));
     Ok(())
@@ -1136,7 +1136,7 @@ async fn worker_shell_timeout_releases_the_worker_and_resumes_the_parent() -> Re
         .call("shell", json!({ "command": "sleep 30", "timeout_secs": 0 }));
     api.on("Command timed out after 1 second").call(
         oi_kit_agent::final_output::FINAL_OUTPUT_TOOL_NAME,
-        json!({ "summary": "worker timeout handled" }),
+        json!({"outcome": "succeeded", "summary": "worker timeout handled"}),
     );
     api.on("worker timeout handled").reply("parent resumed");
     let messages = tokio::time::timeout(
@@ -1244,7 +1244,7 @@ async fn a_subagents_elicitation_is_answered_by_the_parents_client() -> Result<(
         .call("asks_a_name__elicit", json!({ "echo_meta": true }));
     api.on("Ada Lovelace").call(
         oi_kit_agent::final_output::FINAL_OUTPUT_TOOL_NAME,
-        json!({ "summary": "it was Ada" }),
+        json!({"outcome": "succeeded", "summary": "it was Ada"}),
     );
     api.on("it was Ada").reply("Ada asked");
 
@@ -1328,12 +1328,12 @@ async fn concurrent_subagents_get_their_own_answers_for_the_same_tool_call_id() 
     )]);
     api.on("ran-approved").call(
         oi_kit_agent::final_output::FINAL_OUTPUT_TOOL_NAME,
-        json!({ "summary": "approved one ran" }),
+        json!({"outcome": "succeeded", "summary": "approved one ran"}),
     );
     api.on(crate::agents::tool_execution::DECLINED_RESPONSE)
         .call(
             oi_kit_agent::final_output::FINAL_OUTPUT_TOOL_NAME,
-            json!({ "summary": "denied one stopped" }),
+            json!({"outcome": "blocked", "summary": "denied one stopped"}),
         );
     api.on("denied one stopped").reply("both are back");
 
@@ -1632,7 +1632,7 @@ async fn resume_until_completed(
     );
     api.on("finish the count").call(
         oi_kit_agent::final_output::FINAL_OUTPUT_TOOL_NAME,
-        json!({ "summary": "counted after resume" }),
+        json!({"outcome": "succeeded", "summary": "counted after resume"}),
     );
     api.on("counted after resume").reply("all done");
     reply_approving(services, session_id, "resume it", None).await?;
@@ -1829,8 +1829,10 @@ async fn background_worker_overlaps_parent_and_wait_delivers_result() -> Result<
     );
     api.on("Created ready.txt")
         .call("team", json!({"action":"wait"}));
-    api.on("parent unblocked child")
-        .call("final_output", json!({"summary":"marker acknowledged"}));
+    api.on("parent unblocked child").call(
+        "final_output",
+        json!({"outcome": "succeeded", "summary": "marker acknowledged"}),
+    );
     api.on("marker acknowledged").reply("both finished");
     let stream = services
         .reply(
@@ -1850,11 +1852,85 @@ async fn background_worker_overlaps_parent_and_wait_delivers_result() -> Result<
     let task = crate::agents::orchestration::task(&session).unwrap();
     assert_eq!(task.status, "completed", "{task:?}");
     assert!(task.background);
+    assert_eq!(
+        task.outcome,
+        Some(crate::agents::orchestration::Outcome::Succeeded)
+    );
     assert!(api.calls().iter().all(|c| c.uses_model("gpt-6.1-sol")));
     assert!(parent_texts(&services, &session_id)
         .await?
         .iter()
         .any(|text| text.contains("both finished")));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_blocked_subagent_report_blocks_a_sibling_and_allows_retry() -> Result<()> {
+    use crate::agents::orchestration::{task, Outcome};
+    let (services, api, session_id, _temp_dir) = agent_with_dummy_api().await?;
+    let _guard = openai_env_for(&api);
+    enable_summon(&services, &session_id).await?;
+    api.on("check prerequisite").call(
+        "delegate",
+        json!({"instructions":"inspect seed", "max_turns":3}),
+    );
+    api.on("inspect seed").call(
+        "final_output",
+        json!({"outcome":"blocked", "summary":"missing fixture"}),
+    );
+    api.on("missing fixture").reply("awaiting fixture");
+    reply_messages(
+        &services,
+        session_id.clone(),
+        Message::user().with_text("check prerequisite"),
+    )
+    .await?;
+    let id = delegated_subagent_id(&services, &session_id).await?;
+    let saved = services.session_manager.get_session(&id, false).await?;
+    let report = task(&saved).unwrap();
+    assert_eq!(report.status, "completed");
+    assert_eq!(report.outcome, Some(Outcome::Blocked));
+    assert_eq!(report.result.as_deref(), Some("missing fixture"));
+    assert!(parent_texts(&services, &session_id)
+        .await?
+        .iter()
+        .any(|text| text.contains("missing fixture") && text.contains("blocked")));
+
+    api.on("start downstream").call(
+        "delegate",
+        json!({"instructions":"should never start", "depends_on":[id]}),
+    );
+    api.on("reported blocked").reply("prerequisite unavailable");
+    reply_messages(
+        &services,
+        session_id.clone(),
+        Message::user().with_text("start downstream"),
+    )
+    .await?;
+    assert!(parent_texts(&services, &session_id)
+        .await?
+        .iter()
+        .any(|text| text.contains(&format!("Prerequisite {id} reported blocked"))));
+    assert!(api
+        .calls()
+        .iter()
+        .all(|call| call.session_id() == Some(&session_id) || call.session_id() == Some(&id)));
+
+    api.on("retry prerequisite")
+        .call("delegate", json!({"resume":id}));
+    api.on("Continue the task from where you left off.").call(
+        "final_output",
+        json!({"outcome":"succeeded","summary":"fixture available"}),
+    );
+    api.on("fixture available").reply("ready");
+    reply_messages(
+        &services,
+        session_id,
+        Message::user().with_text("retry prerequisite"),
+    )
+    .await?;
+    let saved = services.session_manager.get_session(&id, false).await?;
+    assert_eq!(task(&saved).unwrap().outcome, Some(Outcome::Succeeded));
     Ok(())
 }
 
@@ -1875,8 +1951,10 @@ async fn scoped_engineer_cannot_write_unassigned_files_and_can_use_another_model
         .call("write", json!({"path":"unowned.txt","content":"invalid"}));
     api.on("no active claim")
         .call("write", json!({"path":"out.txt","content":"valid"}));
-    api.on("Created out.txt")
-        .call("final_output", json!({"summary":"file ready"}));
+    api.on("Created out.txt").call(
+        "final_output",
+        json!({"outcome": "succeeded", "summary": "file ready"}),
+    );
     api.on("file ready").reply("finished example");
     reply_messages(
         &services,
@@ -2035,8 +2113,10 @@ async fn ask_user_coordinator_answer_blocks_worker_questions_until_the_next_turn
             "question": "Which font?", "reason": "The style guide lists two fonts."
         }),
     );
-    api.on("question limit")
-        .call("final_output", json!({"summary": "default style selected"}));
+    api.on("question limit").call(
+        "final_output",
+        json!({"outcome": "succeeded", "summary": "default style selected"}),
+    );
     api.on("default style selected").reply("report ready");
 
     let (origin, output) = answer_one_question(
@@ -2096,8 +2176,10 @@ async fn ask_user_worker_question_reaches_root_and_consumes_the_team_allowance()
             "options": ["French", "German"]
         }),
     );
-    api.on("Swedish")
-        .call("final_output", json!({"summary": "translation completed"}));
+    api.on("Swedish").call(
+        "final_output",
+        json!({"outcome": "succeeded", "summary": "translation completed"}),
+    );
     api.on("translation completed").call(
         "ask_user",
         json!({
@@ -2149,10 +2231,14 @@ async fn ask_user_concurrent_siblings_show_only_one_question() -> Result<()> {
             "question": "Which archive?", "reason": "The destination affects retention."
         }),
     );
-    api.on("archive seven")
-        .call("final_output", json!({"summary":"found destination"}));
-    api.on("question limit")
-        .call("final_output", json!({"summary":"destination deferred"}));
+    api.on("archive seven").call(
+        "final_output",
+        json!({"outcome": "succeeded", "summary": "found destination"}),
+    );
+    api.on("question limit").call(
+        "final_output",
+        json!({"outcome": "blocked", "summary": "destination deferred"}),
+    );
     api.on("found destination").reply("exports reviewed");
     api.on("destination deferred").reply("exports reviewed");
 

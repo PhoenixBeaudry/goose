@@ -5,7 +5,7 @@ use oi_kit_agent::subagent::{SubagentOutcome, SubagentRunner, SubagentUpdate};
 use rmcp::model::Role;
 use tokio_util::sync::CancellationToken;
 
-use crate::agents::orchestration::can_delegate;
+use crate::agents::orchestration::{can_delegate, Report};
 use crate::agents::state_machine::Emitter;
 use crate::agents::subagent_handler::{worker_output, ForegroundSubagentRunner};
 use crate::conversation::message::{Message, MessageContent, SystemNotificationType};
@@ -52,13 +52,17 @@ fn finished_notice(
     show_output: bool,
 ) -> Option<String> {
     let notice = match outcome {
-        SubagentOutcome::Completed(output) if show_output => {
-            format!(
-                "Subagent {subagent_id} completed\n\n{}",
-                readable_output(output)
-            )
+        SubagentOutcome::Completed(output) => {
+            let mut notice = match Report::parse(output) {
+                Some(report) => format!("Subagent {subagent_id} reported {}", report.outcome),
+                None => format!("Subagent {subagent_id} completed"),
+            };
+            if show_output {
+                notice.push_str("\n\n");
+                notice.push_str(&readable_output(output));
+            }
+            notice
         }
-        SubagentOutcome::Completed(_) => format!("Subagent {subagent_id} completed"),
         SubagentOutcome::Failed(reason) => format!(
             "Subagent {subagent_id} failed: {}",
             reason.lines().next().unwrap_or_default()
@@ -91,6 +95,9 @@ fn delegated_subagent_ids(content: &[MessageContent]) -> impl Iterator<Item = &s
 }
 
 pub(crate) fn readable_output(output: &str) -> String {
+    if let Some(report) = Report::parse(output) {
+        return report.summary;
+    }
     match serde_json::from_str::<serde_json::Value>(output) {
         Ok(serde_json::Value::Object(fields)) if fields.len() == 1 => fields
             .get("summary")
@@ -470,6 +477,12 @@ mod tests {
     #[test]
     fn readable_output_unwraps_only_the_default_summary() {
         assert_eq!(readable_output(r#"{"summary":"a poem"}"#), "a poem");
+        let report = r#"{"outcome":"partial","summary":"needs another check"}"#;
+        assert_eq!(readable_output(report), "needs another check");
+        assert_eq!(
+            finished_notice("abc", &SubagentOutcome::Completed(report.into()), true).as_deref(),
+            Some("Subagent abc reported partial\n\nneeds another check")
+        );
         assert_eq!(
             readable_output(r#"{"summary":"a poem","score":3}"#),
             r#"{"summary":"a poem","score":3}"#

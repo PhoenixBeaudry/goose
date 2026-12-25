@@ -210,6 +210,7 @@ fn worker(
         background: plan.background,
         external: plan.external,
         status,
+        outcome: plan.outcome,
         provider: session.provider_name.unwrap_or_default(),
         model: session
             .model_config
@@ -549,6 +550,45 @@ mod tests {
         assert_eq!(status(&messages), "completed");
         messages.push(Message::user().with_text("Again"));
         assert_eq!(status(&messages), "interrupted");
+    }
+
+    #[test]
+    fn worker_snapshot_keeps_execution_status_separate_from_outcome() {
+        use AgentWorkerOutcome as Outcome;
+        for (status, outcome) in [
+            ("completed", Some(Outcome::Succeeded)),
+            ("completed", Some(Outcome::Partial)),
+            ("completed", Some(Outcome::Blocked)),
+            ("completed", Some(Outcome::Failed)),
+            ("failed", Some(Outcome::Blocked)),
+            ("cancelled", Some(Outcome::Cancelled)),
+            ("completed", None),
+            ("blocked", None),
+        ] {
+            let row = WorkerSummary {
+                session: Session::default(),
+                tool_count: 0,
+                ledger_tokens: 0,
+            };
+            let plan = Task {
+                status: status.into(),
+                outcome,
+                result: outcome.map(|_| "Details for coordinator".to_owned()),
+                ..Default::default()
+            };
+            let pending = status == "blocked";
+            let snapshot = worker(row, plan, &[], pending, pending);
+            let wire = serde_json::to_value(&snapshot).unwrap();
+            assert_eq!(wire["status"], status);
+            assert_eq!(snapshot.can_cancel, pending);
+            assert!(!snapshot.can_steer);
+            if let Some(outcome) = outcome {
+                assert_eq!(wire["outcome"], outcome.to_string());
+                assert_eq!(wire["result"], "Details for coordinator");
+            } else {
+                assert!(wire.get("outcome").is_none());
+            }
+        }
     }
 
     #[test]

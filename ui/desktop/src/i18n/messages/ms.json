@@ -4472,9 +4472,6 @@
   "team.close": {
     "defaultMessage": "Tutup panel ejen"
   },
-  "team.completed": {
-    "defaultMessage": "Selesai"
-  },
   "team.confirm": {
     "defaultMessage": "Hentikan ejen?"
   },
@@ -4491,7 +4488,7 @@
     "defaultMessage": "Dok panel ejen"
   },
   "team.done": {
-    "defaultMessage": "{done} daripada {total} selesai"
+    "defaultMessage": "{done} daripada {total} berjaya"
   },
   "team.error": {
     "defaultMessage": "Ralat"
@@ -4550,6 +4547,12 @@
   "team.parent": {
     "defaultMessage": "Ditugaskan oleh"
   },
+  "team.partial": {
+    "defaultMessage": "Sebahagian"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "Menunggu tugas lain"
+  },
   "team.prompt": {
     "defaultMessage": "Arahan"
   },
@@ -4586,6 +4589,9 @@
   "team.stopping": {
     "defaultMessage": "Permintaan berhenti dihantar"
   },
+  "team.succeeded": {
+    "defaultMessage": "Berjaya"
+  },
   "team.title": {
     "defaultMessage": "Ejen"
   },
@@ -4600,6 +4606,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "Hasil alat"
+  },
+  "team.unverified": {
+    "defaultMessage": "Belum disahkan"
   },
   "team.updated": {
     "defaultMessage": "Kemas kini terakhir"

@@ -4472,9 +4472,6 @@
   "team.close": {
     "defaultMessage": "Fermer le panneau des agents"
   },
-  "team.completed": {
-    "defaultMessage": "Terminé"
-  },
   "team.confirm": {
     "defaultMessage": "Arrêter l’agent ?"
   },
@@ -4491,7 +4488,7 @@
     "defaultMessage": "Ancrer le panneau des agents"
   },
   "team.done": {
-    "defaultMessage": "{done} sur {total} terminés"
+    "defaultMessage": "{done} sur {total} avec succès"
   },
   "team.error": {
     "defaultMessage": "Erreur"
@@ -4550,6 +4547,12 @@
   "team.parent": {
     "defaultMessage": "Attribué par"
   },
+  "team.partial": {
+    "defaultMessage": "Partiel"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "En attente de tâches"
+  },
   "team.prompt": {
     "defaultMessage": "Instructions"
   },
@@ -4586,6 +4589,9 @@
   "team.stopping": {
     "defaultMessage": "Arrêt demandé"
   },
+  "team.succeeded": {
+    "defaultMessage": "Réussi"
+  },
   "team.title": {
     "defaultMessage": "Agents"
   },
@@ -4600,6 +4606,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "Résultat de l’outil"
+  },
+  "team.unverified": {
+    "defaultMessage": "Non vérifié"
   },
   "team.updated": {
     "defaultMessage": "Dernière mise à jour"

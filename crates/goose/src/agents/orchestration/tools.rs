@@ -18,7 +18,7 @@ pub(crate) fn team_tool() -> Tool {
             "path":{"type":"string","description":"Project file for read (restricted specialists only)."}
         }
     });
-    Tool::new("team", "Coordinate delegated tasks. status lists direct tasks, or peers for a worker, with results, shared notes and turn budget (zero token or cost cap means unlimited). limit sets parallelism within the configured maximum for this turn. publish replaces your shared note. send queues guidance to your running child or a sibling at its next step. cancel stops your child. wait yields until a result arrives. Use delegate(resume=...) for retry or reassignment via a new delegate. Restricted roles can read a local text file with read if Developer is enabled.", schema.as_object().unwrap().clone())
+    Tool::new("team", "Coordinate delegated tasks. status lists direct tasks, or peers for a worker, with outcomes, results, shared notes and turn budget (zero token or cost cap means unlimited). A completed report can describe partial, blocked or failed work. Only succeeded can unlock dependencies. A missing outcome is unverified. Check evidence before integration. limit adjusts this turn's parallelism. publish replaces your shared note. send queues guidance to your running child or sibling at its next step. cancel stops your child. wait yields the next result. Resume for a retry or follow-up, delegate anew for reassignment. Restricted roles can read a project text file with read if Developer is enabled.", schema.as_object().unwrap().clone())
 }
 
 async fn status(services: &StateMachineServices, parent: &str) -> Result<String> {
@@ -35,6 +35,7 @@ async fn status(services: &StateMachineServices, parent: &str) -> Result<String>
                 "id": session.id,
                 "title": plan.as_ref().map(|t| &t.title),
                 "role": plan.as_ref().map(|t| &t.role),
+                "outcome": plan.as_ref().and_then(|t| t.outcome),
                 "status": plan.as_ref().map(|t| match t.status.as_str() {
                     "running" | "queued" | "blocked" if !services.worker_active(&session.id) => "interrupted",
                     status => status,

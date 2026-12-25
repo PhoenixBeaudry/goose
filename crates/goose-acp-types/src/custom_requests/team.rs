@@ -32,6 +32,29 @@ pub enum AgentWorkerStatus {
     Interrupted,
 }
 
+/// The result of the task, independent of whether the worker finished reporting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentWorkerOutcome {
+    Succeeded,
+    Partial,
+    Blocked,
+    Failed,
+    Cancelled,
+}
+
+impl std::fmt::Display for AgentWorkerOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Succeeded => "succeeded",
+            Self::Partial => "partial",
+            Self::Blocked => "blocked",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+        })
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentWorker {
@@ -43,6 +66,9 @@ pub struct AgentWorker {
     pub background: bool,
     pub external: bool,
     pub status: AgentWorkerStatus,
+    /// Absent while active or when an older worker or custom recipe did not declare an outcome.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<AgentWorkerOutcome>,
     pub provider: String,
     pub model: String,
     pub created_at: String,

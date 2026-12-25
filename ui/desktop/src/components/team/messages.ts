@@ -2,7 +2,7 @@ import { defineMessages } from '../../i18n';
 
 export const labels = defineMessages({
   team: { id: 'team.title', defaultMessage: 'Agents' },
-  done: { id: 'team.done', defaultMessage: '{done} of {total} completed' },
+  done: { id: 'team.done', defaultMessage: '{done} of {total} succeeded' },
   runningCount: { id: 'team.runningCount', defaultMessage: '{count} running' },
   attention: { id: 'team.attention', defaultMessage: 'Needs attention ({count})' },
   open: { id: 'team.open', defaultMessage: 'View agent activity' },
@@ -13,7 +13,10 @@ export const labels = defineMessages({
   blocked: { id: 'team.blocked', defaultMessage: 'Blocked' },
   running: { id: 'team.running', defaultMessage: 'Running' },
   waiting: { id: 'team.waiting', defaultMessage: 'Waiting' },
-  completed: { id: 'team.completed', defaultMessage: 'Completed' },
+  pendingDependency: { id: 'team.pendingDependency', defaultMessage: 'Waiting on tasks' },
+  succeeded: { id: 'team.succeeded', defaultMessage: 'Succeeded' },
+  partial: { id: 'team.partial', defaultMessage: 'Partial' },
+  unverified: { id: 'team.unverified', defaultMessage: 'Unverified' },
   failed: { id: 'team.failed', defaultMessage: 'Failed' },
   cancelled: { id: 'team.cancelled', defaultMessage: 'Cancelled' },
   interrupted: { id: 'team.interrupted', defaultMessage: 'Interrupted' },

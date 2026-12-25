@@ -4472,9 +4472,6 @@
   "team.close": {
     "defaultMessage": "エージェントパネルを閉じる"
   },
-  "team.completed": {
-    "defaultMessage": "完了"
-  },
   "team.confirm": {
     "defaultMessage": "エージェントを停止しますか？"
   },
@@ -4491,7 +4488,7 @@
     "defaultMessage": "エージェントパネルを横に固定"
   },
   "team.done": {
-    "defaultMessage": "{total} 件中 {done} 件完了"
+    "defaultMessage": "{total} 件中 {done} 件成功"
   },
   "team.error": {
     "defaultMessage": "エラー"
@@ -4550,6 +4547,12 @@
   "team.parent": {
     "defaultMessage": "割り当て元"
   },
+  "team.partial": {
+    "defaultMessage": "一部完了"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "先行タスク待ち"
+  },
   "team.prompt": {
     "defaultMessage": "指示"
   },
@@ -4586,6 +4589,9 @@
   "team.stopping": {
     "defaultMessage": "停止をリクエストしました"
   },
+  "team.succeeded": {
+    "defaultMessage": "成功"
+  },
   "team.title": {
     "defaultMessage": "エージェント"
   },
@@ -4600,6 +4606,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "ツールの結果"
+  },
+  "team.unverified": {
+    "defaultMessage": "未検証"
   },
   "team.updated": {
     "defaultMessage": "最終更新"

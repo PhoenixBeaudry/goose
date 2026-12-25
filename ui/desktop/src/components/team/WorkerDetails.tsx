@@ -29,6 +29,7 @@ import { ScrollArea, type ScrollAreaHandle } from '../ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { labels } from './messages';
 import { isActive } from './useTeam';
+import { needsAttention, WorkerStatus } from './WorkerStatus';
 
 const events = {
   user: { icon: MessageSquareText, label: labels.prompt },
@@ -145,8 +146,9 @@ function Assignment({ worker, workers, select }: SelectionProps) {
   const related = (id: string) => {
     const other = workers.find((w) => w.id === id);
     return other ? (
-      <button className="text-left underline underline-offset-2" onClick={() => select(id)}>
-        {escapeBidiControls(other.title)}
+      <button className="flex flex-wrap items-center gap-1.5 text-start" onClick={() => select(id)}>
+        <span className="underline underline-offset-2">{escapeBidiControls(other.title)}</span>{' '}
+        <WorkerStatus worker={other} />
       </button>
     ) : (
       <code>{id}</code>
@@ -349,7 +351,8 @@ function WorkerControls({ sessionId, worker, stale, refresh }: ControlProps) {
 export function WorkerDetails(props: SelectionProps & ControlProps & { detail?: Team }) {
   const { worker, detail, stale } = props;
   const intl = useIntl();
-  const [tab, setTab] = useState('activity');
+  const output = isActive(worker) ? undefined : worker.result;
+  const [tab, setTab] = useState(output && needsAttention(worker) ? 'output' : 'activity');
   const parent = props.workers.find((w) => w.id === worker.parentId);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -371,24 +374,35 @@ export function WorkerDetails(props: SelectionProps & ControlProps & { detail?: 
           {escapeBidiControls(worker.title)}
         </h3>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary">
+          <WorkerStatus worker={worker} />
           <span title={worker.provider} className="max-w-full truncate">
             {worker.model}
           </span>
           <span>{intl.formatMessage(labels.toolCount, { count: worker.toolCount })}</span>
           <span>{intl.formatMessage(labels.tokens, { count: worker.tokens })}</span>
         </div>
+        {tab !== 'output' && output && needsAttention(worker) && (
+          <button
+            type="button"
+            className="mt-2 flex w-full items-center gap-2 rounded-md bg-background-secondary px-2 py-1.5 text-start text-xs hover:bg-background-tertiary"
+            onClick={() => setTab('output')}
+          >
+            <span className="line-clamp-2 flex-1 [overflow-wrap:anywhere]" dir="auto">
+              {escapeBidiControls(output)}
+            </span>
+            <ChevronRight className="size-3.5 shrink-0" />
+          </button>
+        )}
       </div>
       <Tabs
         className="min-h-0 flex-1"
-        value={tab === 'output' && !worker.result ? 'activity' : tab}
+        value={tab === 'output' && !output ? 'activity' : tab}
         onValueChange={setTab}
       >
         <TabsList className="gap-1 rounded-none border-b border-border-primary px-3 pb-2 overflow-x-auto">
           <TabsTrigger value="activity">{intl.formatMessage(labels.activity)}</TabsTrigger>
           <TabsTrigger value="assignment">{intl.formatMessage(labels.assignment)}</TabsTrigger>
-          {worker.result && (
-            <TabsTrigger value="output">{intl.formatMessage(labels.output)}</TabsTrigger>
-          )}
+          {output && <TabsTrigger value="output">{intl.formatMessage(labels.output)}</TabsTrigger>}
         </TabsList>
         <TabsContent value="activity" className="min-h-0 flex-1 mt-0">
           <Timeline detail={detail} stale={stale} />
@@ -396,12 +410,12 @@ export function WorkerDetails(props: SelectionProps & ControlProps & { detail?: 
         <TabsContent value="assignment" className="min-h-0 flex-1 mt-0 overflow-auto">
           <Assignment {...props} />
         </TabsContent>
-        {worker.result && (
+        {output && (
           <TabsContent
             value="output"
             className="min-h-0 flex-1 mt-0 whitespace-pre-wrap overflow-auto p-4 text-sm text-text-primary [overflow-wrap:anywhere]"
           >
-            {escapeBidiControls(worker.result)}
+            {escapeBidiControls(output)}
           </TabsContent>
         )}
       </Tabs>

@@ -47,9 +47,47 @@ is available. Replace the example ID with that returned ID.
 
 Each [task](crates/goose/src/agents/orchestration/mod.rs) is saved on its worker session.
 Dependencies must already exist under the same parent. This ordering prevents cycles.
-A dependent waits outside the running pool, receives a bounded summary on success and
-fails with a reason if its prerequisite fails. Resume the prerequisite first. Acceptance
-criteria guide the worker and reviewer. The coordinator still needs to verify the work.
+Waiting for prerequisites uses no worker slot. The scheduler checks each result again after
+acquiring a slot and file claims. A successful prerequisite contributes up to 4,096 characters
+of reference material to the next worker. The team status preview shows the first 1,024
+characters, so put the verdict and decisive evidence first.
+
+### Reading a result
+
+The lifecycle status describes the process. The outcome describes the assignment. A worker
+can finish its report (`completed`) while its assignment is still `blocked`. A worker
+waiting on a prerequisite has no outcome yet. The Agents panel distinguishes these cases.
+
+| Outcome | Meaning | Releases dependents |
+| --- | --- | --- |
+| `succeeded` | Worker reports that all assigned criteria are met | Yes, with a nonempty summary |
+| `partial` | Some work remains | No |
+| `blocked` | A prerequisite or decision is missing | No |
+| `failed` | Attempt failed or the response was invalid | No |
+| `cancelled` | Runtime stopped the work | No |
+| Unverified | Older or custom recipe report with no standard outcome | No |
+
+Native default workers use `final_output` and external ACP workers return a JSON object.
+Both supply an outcome and a summary. The runtime validates the shape and the declared
+outcome. The coordinator still checks the evidence before consequential steps. An explicit
+recipe response schema is preserved. If another task must depend on that custom output,
+assign a fresh standard reviewer to verify it and use that review as the prerequisite.
+Resolve a blocker and resume the prerequisite first, then resume its stopped dependents.
+Resuming clears the old outcome and result.
+
+### Briefing workers
+
+The [coordinator prompt](crates/goose/src/prompts/coordinator.md) applies when Summon
+offers delegation, including sessions without named agents. Keep short tasks local.
+Use a self-contained brief for each independent result, with the user goal, relevant
+constraints, boundaries, assigned files and evidence needed. The
+[worker prompt](crates/goose/src/prompts/subagent_system.md) and role instructions
+distinguish inspection from executed checks. Engineers can write tests within their
+assigned files. Assign command execution to a tester or run authorized checks yourself.
+Only request user input for a consequential question the team cannot resolve.
+
+Run the [delegation benchmarks](scripts/benchmark_delegation.md) to compare two binaries
+with synthetic fixtures and a separate deterministic check of dependency dispatch.
 
 | Role | Native capabilities |
 | --- | --- |

@@ -94,11 +94,91 @@ afterEach(() => {
 });
 
 describe('Team workspace', () => {
+  it('does not show a stale successful result while a resumed worker is running', async () => {
+    const worker: Worker = { ...engineer, outcome: 'succeeded', result: 'Old summary' };
+    vi.mocked(getTeam).mockResolvedValue({ ...snapshot('child'), workers: [worker] });
+    render(view(true), { wrapper: IntlTestWrapper });
+    expect(await screen.findByText('0 of 1 succeeded')).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: /Implement token accounting Running/ })
+    ).toBeVisible();
+    expect(screen.queryByRole('tab', { name: 'Output' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Old summary')).not.toBeInTheDocument();
+  });
+
+  it('counts only successful outcomes and distinguishes a returned blocker from pending work', async () => {
+    const user = userEvent.setup();
+    const workers: Worker[] = [
+      { ...reviewer, id: 'ok', title: 'Trace disconnect', outcome: 'succeeded' },
+      { ...reviewer, id: 'legacy', title: 'Older task' },
+      { ...reviewer, id: 'runningLater', title: 'Later task', status: 'blocked', canCancel: true },
+      { ...reviewer, id: 'partial', title: 'Write tests', outcome: 'partial' },
+      { ...reviewer, id: 'failed', title: 'Apply patch', outcome: 'failed' },
+      {
+        ...reviewer,
+        id: 'blocked',
+        title: 'Verify build',
+        status: 'failed',
+        outcome: 'blocked',
+        dependsOn: ['partial'],
+        result: 'The required test fixture is missing.',
+      },
+    ];
+    vi.mocked(getTeam).mockResolvedValue({ ...snapshot(), workers });
+    render(view(), { wrapper: IntlTestWrapper });
+    const summary = await screen.findByRole('button', { name: /Agents/ });
+    expect(summary).toHaveTextContent('1 of 6 succeeded');
+    expect(summary).toHaveTextContent('Needs attention (3)');
+    await user.click(summary);
+    const panel = within(screen.getByRole('complementary'));
+    expect(panel.getByRole('button', { name: /Trace disconnect Succeeded/ })).toBeVisible();
+    expect(panel.getByRole('button', { name: /Older task Unverified/ })).toBeVisible();
+    expect(panel.getByRole('button', { name: /Later task Waiting on tasks/ })).toBeVisible();
+    expect(panel.getByRole('button', { name: /Write tests Partial/ })).toBeVisible();
+    expect(panel.getByRole('button', { name: /Apply patch Failed/ })).toBeVisible();
+    expect(panel.getByRole('button', { name: /Verify build Blocked/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(panel.getByRole('tabpanel')).toHaveTextContent('The required test fixture is missing.');
+    expect(panel.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    await user.click(panel.getByRole('tab', { name: 'Assignment' }));
+    const assignment = within(panel.getByRole('tabpanel'));
+    await user.click(assignment.getByRole('button', { name: /Write tests Partial/ }));
+    expect(getTeam).toHaveBeenLastCalledWith('coordinator', 'partial');
+  });
+
+  it('updates an in-progress task to a blocked outcome without stealing the activity tab', async () => {
+    vi.useFakeTimers();
+    const pending = {
+      ...reviewer,
+      id: 'child',
+      parentId: 'coordinator',
+      outcome: 'blocked' as const,
+      result: 'No access to the test server.',
+    };
+    vi.mocked(getTeam)
+      .mockResolvedValueOnce(snapshot())
+      .mockResolvedValueOnce(snapshot('child'))
+      .mockResolvedValue({ ...snapshot('child'), workers: [pending] });
+    render(view(), { wrapper: IntlTestWrapper });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.click(screen.getByRole('button', { name: /Agents/ }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled();
+    await act(() => vi.advanceTimersByTimeAsync(1200));
+    expect(screen.getByRole('button', { name: /View agent activity Blocked/ })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: pending.result }));
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(pending.result);
+  });
+
   it('opens the selected child in place and preserves the parent chat and draft', async () => {
     const user = userEvent.setup();
     render(view(), { wrapper: IntlTestWrapper });
     await user.type(screen.getByRole('textbox', { name: 'Parent draft' }), 'pending note');
-    await user.click(screen.getByRole('button', { name: 'View agent activity' }));
+    await user.click(screen.getByRole('button', { name: /View agent activity Running/ }));
     expect(await screen.findByText('Reading worker logs')).toBeInTheDocument();
     expect(getTeam).toHaveBeenCalledWith('coordinator', 'child');
     expect(screen.getByText('2,345 tokens')).toBeInTheDocument();

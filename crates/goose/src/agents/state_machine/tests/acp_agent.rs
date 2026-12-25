@@ -587,8 +587,8 @@ async fn delegated_worker() -> Result<(Harness, Session, ForegroundSubagentRunne
                 call("read"),
                 Step::Permission(permission("read")),
                 finished("read", "three files"),
-                says("three "),
-                says("files found"),
+                says(r#"{"outcome":"succeeded","summary":"three "#),
+                says(r#"files found"}"#),
             ]],
             ..Default::default()
         },
@@ -662,7 +662,7 @@ async fn delegated_acp_worker_forwards_live_permissions_and_recovers_its_result(
         .services
         .submit_tool_confirmation(&parent.id, id, Permission::AllowOnce)
         .await?;
-    let expected = json!({"summary": "three files found"}).to_string();
+    let expected = json!({"outcome":"succeeded", "summary": "three files found"}).to_string();
     assert!(matches!(
         within(updates.next()).await,
         Some(SubagentUpdate::Finished(SubagentOutcome::Completed(output))) if output == expected

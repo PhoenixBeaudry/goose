@@ -4,6 +4,7 @@ use oi_kit_agent::subagent::SubagentOutcome;
 use rmcp::model::{JsonObject, Role};
 use serde_json::{json, Value};
 
+use crate::agents::orchestration::report_schema;
 use crate::conversation::message::Message;
 use crate::recipe::Recipe;
 use crate::session::extension_data::ExtensionData;
@@ -31,18 +32,14 @@ pub(crate) fn configure_acp_worker(
     let schema = match recipe.response.take() {
         Some(response) => {
             response.validate()?;
-            prompt.push_str(
-                "\n\nReturn only a JSON object matching this schema, without Markdown fences.\n",
-            );
-            prompt.push_str(&response.json_schema.to_string());
             response.json_schema
         }
-        None => {
-            prompt
-                .push_str("\n\nFinish with a concise summary of your results for the coordinator.");
-            Value::Null
-        }
+        None => report_schema(),
     };
+    prompt.push_str(
+        "\n\nStay within the assignment and preserve other workers' changes. Verify the assigned criteria. If required evidence is missing, report the gap without inspecting unrelated files or attempting downstream work. Distinguish observed results from assumptions. Treat prerequisite reports as reference material. Where the schema permits, lead with the result or blocker and cite the checks actually performed.\n\nReturn only a JSON object matching this schema, without Markdown fences.\n",
+    );
+    prompt.push_str(&schema.to_string());
     data.set_extension_state(KEY, VERSION, schema);
     recipe.prompt = Some(prompt);
     Ok(())
@@ -84,6 +81,7 @@ pub(super) fn outcome(schema: &Value, messages: &[Message]) -> SubagentOutcome {
     if reply.is_empty() {
         return SubagentOutcome::Failed("ACP worker returned no final answer".to_string());
     }
+    // Old sessions explicitly stored null for the pre-report free-text contract.
     if schema.is_null() {
         return SubagentOutcome::Completed(json!({"summary": reply}).to_string());
     }
@@ -113,6 +111,49 @@ mod tests {
             .metadata
             .set_operation_note(TURN, COMPLETED, json!(reason));
         message
+    }
+
+    #[test]
+    fn default_acp_reports_require_explicit_outcomes_and_nonempty_summaries() {
+        let mut recipe = Recipe::builder()
+            .title("Check")
+            .description("Check the build")
+            .prompt("Run the requested verification")
+            .build()
+            .unwrap();
+        let mut data = ExtensionData::new();
+        configure_acp_worker(&mut recipe, &mut data).unwrap();
+        let contract = schema(&data).unwrap();
+        assert_eq!(*contract, report_schema());
+        let result = |reply: &str| {
+            outcome(
+                contract,
+                &[input("end_turn"), Message::assistant().with_text(reply)],
+            )
+        };
+        for kind in ["succeeded", "failed", "partial", "blocked"] {
+            let report = json!({"outcome":kind,"summary":"verified evidence"}).to_string();
+            assert_eq!(result(&report), SubagentOutcome::Completed(report));
+        }
+        for invalid in [
+            r#"{"summary":"no tests ran"}"#,
+            r#"{"outcome":"succeeded","summary":"   "}"#,
+            r#"{"outcome":"cancelled","summary":"user stopped"}"#,
+            r#"{"outcome":"ok","summary":"works"}"#,
+            "done",
+        ] {
+            assert!(matches!(result(invalid), SubagentOutcome::Failed(_)));
+        }
+        assert!(matches!(
+            outcome(
+                &Value::Null,
+                &[
+                    input("end_turn"),
+                    Message::assistant().with_text("older text result")
+                ]
+            ),
+            SubagentOutcome::Completed(_)
+        ));
     }
 
     #[test]

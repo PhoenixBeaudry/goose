@@ -4661,9 +4661,6 @@
   "team.close": {
     "defaultMessage": "Agentenpaneel sluiten"
   },
-  "team.completed": {
-    "defaultMessage": "Voltooid"
-  },
   "team.confirm": {
     "defaultMessage": "Agent stoppen?"
   },
@@ -4680,7 +4677,7 @@
     "defaultMessage": "Agentenpaneel vastzetten"
   },
   "team.done": {
-    "defaultMessage": "{done} van {total} voltooid"
+    "defaultMessage": "{done} van {total} geslaagd"
   },
   "team.error": {
     "defaultMessage": "Fout"
@@ -4739,6 +4736,12 @@
   "team.parent": {
     "defaultMessage": "Toegewezen door"
   },
+  "team.partial": {
+    "defaultMessage": "Gedeeltelijk"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "Wacht op taken"
+  },
   "team.prompt": {
     "defaultMessage": "Instructies"
   },
@@ -4775,6 +4778,9 @@
   "team.stopping": {
     "defaultMessage": "Stopverzoek verzonden"
   },
+  "team.succeeded": {
+    "defaultMessage": "Geslaagd"
+  },
   "team.title": {
     "defaultMessage": "Agenten"
   },
@@ -4789,6 +4795,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "Toolresultaat"
+  },
+  "team.unverified": {
+    "defaultMessage": "Ongeverifieerd"
   },
   "team.updated": {
     "defaultMessage": "Laatste update"

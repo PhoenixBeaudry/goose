@@ -4472,9 +4472,6 @@
   "team.close": {
     "defaultMessage": "Agentenbereich schließen"
   },
-  "team.completed": {
-    "defaultMessage": "Fertig"
-  },
   "team.confirm": {
     "defaultMessage": "Agenten stoppen?"
   },
@@ -4491,7 +4488,7 @@
     "defaultMessage": "Agentenbereich andocken"
   },
   "team.done": {
-    "defaultMessage": "{done} von {total} fertig"
+    "defaultMessage": "{done} von {total} erfolgreich"
   },
   "team.error": {
     "defaultMessage": "Fehler"
@@ -4550,6 +4547,12 @@
   "team.parent": {
     "defaultMessage": "Zugewiesen von"
   },
+  "team.partial": {
+    "defaultMessage": "Teilweise erledigt"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "Wartet auf Aufgaben"
+  },
   "team.prompt": {
     "defaultMessage": "Anweisungen"
   },
@@ -4586,6 +4589,9 @@
   "team.stopping": {
     "defaultMessage": "Stopp angefordert"
   },
+  "team.succeeded": {
+    "defaultMessage": "Erfolgreich"
+  },
   "team.title": {
     "defaultMessage": "Agenten"
   },
@@ -4600,6 +4606,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "Werkzeugergebnis"
+  },
+  "team.unverified": {
+    "defaultMessage": "Ungeprüft"
   },
   "team.updated": {
     "defaultMessage": "Letzte Aktualisierung"

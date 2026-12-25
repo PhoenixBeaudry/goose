@@ -4472,9 +4472,6 @@
   "team.close": {
     "defaultMessage": "關閉代理程式面板"
   },
-  "team.completed": {
-    "defaultMessage": "已完成"
-  },
   "team.confirm": {
     "defaultMessage": "停止代理程式？"
   },
@@ -4491,7 +4488,7 @@
     "defaultMessage": "將代理程式面板停駐在側邊"
   },
   "team.done": {
-    "defaultMessage": "已完成 {done}/{total}"
+    "defaultMessage": "{done}/{total} 成功"
   },
   "team.error": {
     "defaultMessage": "錯誤"
@@ -4550,6 +4547,12 @@
   "team.parent": {
     "defaultMessage": "指派者"
   },
+  "team.partial": {
+    "defaultMessage": "部分完成"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "等待前置工作"
+  },
   "team.prompt": {
     "defaultMessage": "指示"
   },
@@ -4586,6 +4589,9 @@
   "team.stopping": {
     "defaultMessage": "已要求停止"
   },
+  "team.succeeded": {
+    "defaultMessage": "成功"
+  },
   "team.title": {
     "defaultMessage": "代理程式"
   },
@@ -4600,6 +4606,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "工具結果"
+  },
+  "team.unverified": {
+    "defaultMessage": "未驗證"
   },
   "team.updated": {
     "defaultMessage": "上次更新"

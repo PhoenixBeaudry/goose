@@ -8,15 +8,8 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  CircleCheck,
-  CircleDashed,
-  CirclePause,
-  CircleStop,
-  CircleX,
-  Clock3,
   CornerDownRight,
   GitFork,
-  LoaderCircle,
   Maximize2,
   Minimize2,
   PanelRight,
@@ -32,8 +25,11 @@ import { Button } from '../ui/button';
 import { labels } from './messages';
 import { useTeam } from './useTeam';
 import { WorkerDetails } from './WorkerDetails';
+import { needsAttention, Progress, WorkerStatus } from './WorkerStatus';
 
-const OpenAgent = createContext<((workerId: string) => void) | null>(null);
+const AgentLinks = createContext<{ open: (workerId: string) => void; workers: Worker[] } | null>(
+  null
+);
 const Summary = createContext<ReactNode>(null);
 
 export function TeamSummary() {
@@ -41,84 +37,20 @@ export function TeamSummary() {
 }
 
 export function AgentLink({ workerId }: { workerId: string }) {
-  const open = useContext(OpenAgent);
+  const links = useContext(AgentLinks);
   const intl = useIntl();
-  if (!open) return null;
+  if (!links) return null;
+  const worker = links.workers.find((entry) => entry.id === workerId);
   return (
     <button
       type="button"
-      onClick={() => open(workerId)}
+      onClick={() => links.open(workerId)}
       className="flex w-full items-center gap-2 border-t border-border-primary px-4 py-2 text-xs hover:bg-background-secondary"
     >
       <PanelRight className="size-3.5" />
-      {intl.formatMessage(labels.open)}
+      <span className="me-auto">{intl.formatMessage(labels.open)}</span>{' '}
+      {worker && <WorkerStatus worker={worker} />}
     </button>
-  );
-}
-
-const statusStyles = {
-  queued: { icon: Clock3, color: 'text-text-secondary' },
-  blocked: { icon: CircleDashed, color: 'text-amber-700 dark:text-amber-300' },
-  running: { icon: LoaderCircle, color: 'text-blue-700 dark:text-blue-300' },
-  waiting: { icon: ShieldQuestion, color: 'text-amber-700 dark:text-amber-300' },
-  completed: { icon: CircleCheck, color: 'text-emerald-700 dark:text-emerald-300' },
-  failed: { icon: CircleX, color: 'text-red-700 dark:text-red-300' },
-  cancelled: { icon: CircleStop, color: 'text-text-secondary' },
-  interrupted: { icon: CirclePause, color: 'text-amber-700 dark:text-amber-300' },
-};
-
-function Status({ worker }: { worker: Worker }) {
-  const intl = useIntl();
-  const { icon: Icon, color } = statusStyles[worker.status];
-  return (
-    <span className={cn('inline-flex shrink-0 items-center gap-1.5 text-xs', color)}>
-      <Icon className={cn('size-3.5', worker.status === 'running' && 'motion-safe:animate-spin')} />
-      {intl.formatMessage(labels[worker.status])}
-    </span>
-  );
-}
-
-function Progress({ workers }: { workers: Worker[] }) {
-  const intl = useIntl();
-  const done = workers.filter((w) => w.status === 'completed').length;
-  const running = workers.filter((w) => w.status === 'running').length;
-  const attention = workers.filter((w) =>
-    ['failed', 'interrupted', 'waiting'].includes(w.status)
-  ).length;
-  return (
-    <div className="flex min-w-0 flex-1 items-center gap-2 text-xs tabular-nums">
-      <span
-        className="flex h-1 min-w-5 max-w-24 flex-1 gap-0.5 overflow-hidden rounded"
-        aria-hidden
-      >
-        {workers.map((worker) => (
-          <span
-            key={worker.id}
-            className={cn(
-              'flex-1 rounded-sm bg-background-tertiary',
-              worker.status === 'completed' && 'bg-emerald-500',
-              worker.status === 'running' && 'bg-blue-500',
-              worker.status === 'failed' && 'bg-red-500',
-              ['waiting', 'interrupted', 'blocked'].includes(worker.status) && 'bg-amber-500'
-            )}
-          />
-        ))}
-      </span>
-      <span className="truncate">
-        {intl.formatMessage(labels.done, { done, total: workers.length })}
-      </span>
-      {attention > 0 ? (
-        <span className="shrink-0 text-amber-700 dark:text-amber-300">
-          {intl.formatMessage(labels.attention, { count: attention })}
-        </span>
-      ) : (
-        running > 0 && (
-          <span className="shrink-0 text-blue-700 dark:text-blue-300">
-            {intl.formatMessage(labels.runningCount, { count: running })}
-          </span>
-        )
-      )}
-    </div>
   );
 }
 
@@ -172,9 +104,9 @@ function Roster({
               {depth > 0 && <CornerDownRight className="size-3 shrink-0 text-text-secondary" />}
               <span className="truncate text-sm font-medium" dir="auto">
                 {escapeBidiControls(worker.title)}
-              </span>
+              </span>{' '}
               <span className="ms-auto shrink-0">
-                <Status worker={worker} />
+                <WorkerStatus worker={worker} />
               </span>
             </div>
             <div className="mt-0.5 flex items-center gap-2 text-xs text-text-secondary">
@@ -225,6 +157,7 @@ export function TeamWorkspace({
   const first =
     workers.find((worker) => worker.status === 'waiting') ??
     workers.find((worker) => worker.status === 'running') ??
+    workers.filter(needsAttention).at(-1) ??
     workers.at(-1);
   const open = Boolean(workerId);
 
@@ -257,7 +190,7 @@ export function TeamWorkspace({
   return (
     <div className="@container/chat relative flex h-full min-h-0 flex-1 bg-background-primary">
       {!direct && (
-        <OpenAgent.Provider value={select}>
+        <AgentLinks.Provider value={{ open: select, workers: stale ? [] : workers }}>
           <Summary.Provider value={summary}>
             <div
               className={cn(
@@ -269,7 +202,7 @@ export function TeamWorkspace({
               {children}
             </div>
           </Summary.Provider>
-        </OpenAgent.Provider>
+        </AgentLinks.Provider>
       )}
       {workerId && (
         <aside

@@ -4472,9 +4472,6 @@
   "team.close": {
     "defaultMessage": "에이전트 패널 닫기"
   },
-  "team.completed": {
-    "defaultMessage": "완료"
-  },
   "team.confirm": {
     "defaultMessage": "에이전트를 중지할까요?"
   },
@@ -4491,7 +4488,7 @@
     "defaultMessage": "에이전트 패널 고정"
   },
   "team.done": {
-    "defaultMessage": "{total}개 중 {done}개 완료"
+    "defaultMessage": "{total}개 중 {done}개 성공"
   },
   "team.error": {
     "defaultMessage": "오류"
@@ -4550,6 +4547,12 @@
   "team.parent": {
     "defaultMessage": "할당자"
   },
+  "team.partial": {
+    "defaultMessage": "일부 완료"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "선행 작업 대기 중"
+  },
   "team.prompt": {
     "defaultMessage": "지시 사항"
   },
@@ -4586,6 +4589,9 @@
   "team.stopping": {
     "defaultMessage": "중지를 요청했습니다"
   },
+  "team.succeeded": {
+    "defaultMessage": "성공"
+  },
   "team.title": {
     "defaultMessage": "에이전트"
   },
@@ -4600,6 +4606,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "도구 결과"
+  },
+  "team.unverified": {
+    "defaultMessage": "미검증"
   },
   "team.updated": {
     "defaultMessage": "마지막 업데이트"

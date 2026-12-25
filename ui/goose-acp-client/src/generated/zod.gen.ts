@@ -305,6 +305,17 @@ export const zAgentWorkerStatus = z.enum([
     'interrupted'
 ]);
 
+/**
+ * The result of the task, independent of whether the worker finished reporting.
+ */
+export const zAgentWorkerOutcome = z.enum([
+    'succeeded',
+    'partial',
+    'blocked',
+    'failed',
+    'cancelled'
+]);
+
 export const zAgentWorker = z.object({
     id: z.string(),
     parentId: z.string(),
@@ -314,6 +325,7 @@ export const zAgentWorker = z.object({
     background: z.boolean(),
     external: z.boolean(),
     status: zAgentWorkerStatus,
+    outcome: zAgentWorkerOutcome.nullish(),
     provider: z.string(),
     model: z.string(),
     createdAt: z.string(),

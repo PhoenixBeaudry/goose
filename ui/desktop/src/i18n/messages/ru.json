@@ -4472,9 +4472,6 @@
   "team.close": {
     "defaultMessage": "Закрыть панель агентов"
   },
-  "team.completed": {
-    "defaultMessage": "Завершено"
-  },
   "team.confirm": {
     "defaultMessage": "Остановить агента?"
   },
@@ -4491,7 +4488,7 @@
     "defaultMessage": "Закрепить панель агентов"
   },
   "team.done": {
-    "defaultMessage": "Выполнено {done} из {total}"
+    "defaultMessage": "Успешно {done} из {total}"
   },
   "team.error": {
     "defaultMessage": "Ошибка"
@@ -4550,6 +4547,12 @@
   "team.parent": {
     "defaultMessage": "Кто назначил"
   },
+  "team.partial": {
+    "defaultMessage": "Частично"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "Ожидание других задач"
+  },
   "team.prompt": {
     "defaultMessage": "Инструкции"
   },
@@ -4586,6 +4589,9 @@
   "team.stopping": {
     "defaultMessage": "Остановка запрошена"
   },
+  "team.succeeded": {
+    "defaultMessage": "Успешно"
+  },
   "team.title": {
     "defaultMessage": "Агенты"
   },
@@ -4600,6 +4606,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "Результат инструмента"
+  },
+  "team.unverified": {
+    "defaultMessage": "Не проверено"
   },
   "team.updated": {
     "defaultMessage": "Последнее обновление"

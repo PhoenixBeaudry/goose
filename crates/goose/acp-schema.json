@@ -886,6 +886,17 @@
         "status": {
           "$ref": "#/$defs/AgentWorkerStatus"
         },
+        "outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentWorkerOutcome"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent while active or when an older worker or custom recipe did not declare an outcome."
+        },
         "provider": {
           "type": "string"
         },
@@ -976,6 +987,17 @@
         "cancelled",
         "interrupted"
       ]
+    },
+    "AgentWorkerOutcome": {
+      "type": "string",
+      "enum": [
+        "succeeded",
+        "partial",
+        "blocked",
+        "failed",
+        "cancelled"
+      ],
+      "description": "The result of the task, independent of whether the worker finished reporting."
     },
     "AgentActivity": {
       "type": "object",

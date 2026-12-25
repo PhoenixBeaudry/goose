@@ -4472,9 +4472,6 @@
   "team.close": {
     "defaultMessage": "Fechar painel de agentes"
   },
-  "team.completed": {
-    "defaultMessage": "Concluído"
-  },
   "team.confirm": {
     "defaultMessage": "Parar o agente?"
   },
@@ -4491,7 +4488,7 @@
     "defaultMessage": "Fixar painel de agentes"
   },
   "team.done": {
-    "defaultMessage": "{done} de {total} concluídos"
+    "defaultMessage": "{done} de {total} com sucesso"
   },
   "team.error": {
     "defaultMessage": "Erro"
@@ -4550,6 +4547,12 @@
   "team.parent": {
     "defaultMessage": "Atribuído por"
   },
+  "team.partial": {
+    "defaultMessage": "Parcial"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "Aguardando tarefas"
+  },
   "team.prompt": {
     "defaultMessage": "Instruções"
   },
@@ -4586,6 +4589,9 @@
   "team.stopping": {
     "defaultMessage": "Parada solicitada"
   },
+  "team.succeeded": {
+    "defaultMessage": "Sucesso"
+  },
   "team.title": {
     "defaultMessage": "Agentes"
   },
@@ -4600,6 +4606,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "Resultado da ferramenta"
+  },
+  "team.unverified": {
+    "defaultMessage": "Não verificado"
   },
   "team.updated": {
     "defaultMessage": "Última atualização"

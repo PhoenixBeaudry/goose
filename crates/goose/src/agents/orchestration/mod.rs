@@ -3,6 +3,7 @@
 mod question;
 mod runner;
 mod tools;
+pub(crate) use goose_acp_types::custom_requests::AgentWorkerOutcome as Outcome;
 pub(crate) use question::{ask_user, question_tool};
 pub(crate) use runner::{team, Team, Workers};
 pub(crate) use tools::{team_call, team_tool};
@@ -12,6 +13,7 @@ use crate::session::extension_data::ExtensionState;
 use crate::session::{Session, SessionManager, SessionType};
 use anyhow::{ensure, Result};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -23,10 +25,50 @@ pub(crate) struct Task {
     pub files: Vec<String>,
     pub acceptance: String,
     pub status: String,
+    // Only the built-in report has task semantics. Custom recipes may use
+    // "outcome" for unrelated data, and older workers never reported one.
+    pub report_required: bool,
+    pub outcome: Option<Outcome>,
     pub result: Option<String>,
     pub depth: usize,
     pub background: bool,
     pub external: bool,
+}
+
+pub(crate) fn report_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "outcome": {
+                "type": "string",
+                "enum": ["succeeded", "partial", "blocked", "failed"],
+                "description": "Use succeeded only when all assigned criteria are met. Use partial for incomplete work, blocked for a missing prerequisite or decision, failed for an unsuccessful attempt."
+            },
+            "summary": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": r"\S",
+                "description": "Lead with the result or blocker. Cite decisive evidence, changes, checks actually run and any remaining uncertainty."
+            }
+        },
+        "required": ["outcome", "summary"]
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Report {
+    pub outcome: Outcome,
+    pub summary: String,
+}
+
+impl Report {
+    pub fn parse(output: &str) -> Option<Self> {
+        let report: Self = serde_json::from_str(output).ok()?;
+        (report.outcome != Outcome::Cancelled && !report.summary.trim().is_empty())
+            .then_some(report)
+    }
 }
 
 impl ExtensionState for Task {
@@ -101,13 +143,13 @@ impl Task {
 
     pub fn instructions(&self) -> String {
         let brief = match self.role.as_str() {
-            "architect" => "Plan the implementation and dependencies. Report trade-offs and risks.",
-            "reviewer" => "Independently check the work. Report concrete findings with paths and evidence.",
-            "researcher" => "Investigate the question and report evidence with sources.",
-            "engineer" => "Implement the requested change and report modified files and verification.",
-            "tester" => "Verify the changes with focused tests. Report exact failures and reproduction steps.",
-            "coordinator" => "Break the assignment into independent tasks. Delegate, reconcile results and verify completion.",
-            _ => "",
+            "architect" => "Trace the affected interfaces and dependencies. Propose the smallest viable design, explain the trade-offs and identify which changes must happen in order. Include how to verify the design.",
+            "reviewer" => "Independently compare the implementation with the requirements. Look for counterexamples and missing regression coverage. Prioritize reproducible problems by impact, cite code locations and distinguish inspection from execution. Report when no issue is substantiated.",
+            "researcher" => "Investigate the assigned question. Compare plausible explanations against available sources, including conflicting evidence. Cite the decisive sources and identify what remains unknown.",
+            "engineer" => "Implement the agreed change within your file list. Preserve concurrent edits and add regression coverage where in scope. Inspect the result, identify any changes needed elsewhere and hand off commands for the tester to run. You have no shell.",
+            "tester" => "Reproduce the relevant behavior with focused, authorized checks. Include a failure case when useful. Report commands, observed results and remaining gaps. A denied or skipped check cannot establish success.",
+            "coordinator" => "Keep integration and verification. If delegation is available, assign disjoint work with explicit deliverables and ownership. Reconcile conflicting reports against the evidence and flag any unmet criterion.",
+            _ => "Complete the assigned deliverable within scope. Account for other workers' changes and surface blockers that affect the rest of the team.",
         };
         let mut parts = vec![brief.to_string()];
         if self.restricted() {

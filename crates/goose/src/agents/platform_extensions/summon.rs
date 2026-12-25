@@ -350,8 +350,15 @@ fn build_instructions_with_context(context: &str, instructions: &str) -> String 
 }
 
 fn build_subagent_instructions(sources: &[SourceEntry]) -> String {
+    let mut out =
+        crate::prompt_template::render_template("coordinator.md", &()).unwrap_or_else(|err| {
+            warn!("Unable to render coordinator prompt: {err}");
+            include_str!("../../prompts/coordinator.md")
+                .trim()
+                .to_owned()
+        });
     if sources.is_empty() {
-        return String::new();
+        return out;
     }
 
     let names = sources
@@ -360,7 +367,6 @@ fn build_subagent_instructions(sources: &[SourceEntry]) -> String {
         .collect::<Vec<_>>()
         .join(", ");
 
-    let mut out = String::new();
     out.push_str(
         "\n\nThe following named subagents are available in this session and \
          can be invoked through the `delegate` tool (run as a subagent) or \
@@ -386,7 +392,7 @@ fn build_subagent_instructions(sources: &[SourceEntry]) -> String {
          • The user mentions a subagent by name without `@` — infer from \
          context whether they want it invoked, and if so, call it.\n\
          • The user's request strongly matches a subagent's description — \
-         call it.\n\n\
+         consider whether delegating its specialty helps.\n\n\
          Calling a subagent normally means `delegate(source: \"<name>\", \
          instructions: ...)`, which runs it as an isolated subagent and \
          returns its result. Use `load(source: \"<name>\")` instead if you \
@@ -482,6 +488,15 @@ impl SummonClient {
         )
     }
 
+    async fn can_delegate(&self, session_id: &str) -> bool {
+        self.context
+            .session_manager
+            .get_session(session_id, false)
+            .await
+            .as_ref()
+            .map_or(true, orchestration::can_delegate)
+    }
+
     fn create_delegate_tool(&self) -> Tool {
         let schema = serde_json::json!({
             "type": "object",
@@ -490,11 +505,11 @@ impl SummonClient {
                 "role": {"type":"string","enum":["generalist","architect","researcher","reviewer","engineer","tester","coordinator"],"description":"Generalist inherits extensions. Architect, researcher and reviewer inspect files only. Engineer requires files. Tester uses shell with approval. Coordinator can delegate if depth permits."},
                 "background":{"type":"boolean","description":"True for independent work you can overlap with your own. Use team wait when ready for results. Otherwise wait immediately."},
                 "files":{"type":"array","items":{"type":"string"},"description":"Exclusive project file paths for scoped writing, relative to the task directory. Disables shell and unrelated tools."},
-                "depends_on":{"type":"array","items":{"type":"string"},"description":"Previous sibling task IDs. Start only on success and include their results."},
-                "acceptance":{"type":"string","description":"Completion criteria for this task."},
+                "depends_on":{"type":"array","items":{"type":"string"},"description":"Existing sibling IDs. Each must explicitly report succeeded before this task starts. Older or custom reports without verified outcomes cannot unlock dependencies."},
+                "acceptance":{"type":"string","description":"State the observable conditions for success and the evidence to return. Assign checks this role can perform."},
                 "instructions": {
                     "type": "string",
-                    "description": "Task instructions. Required for ad-hoc tasks. With `resume`, a message for the subagent, required when resuming a completed delegate."
+                    "description": "Self-contained deliverable, starting points and scope boundaries. Required for ad-hoc tasks. With resume, give new guidance or a follow-up."
                 },
                 "source": {
                     "type": "string",
@@ -529,7 +544,7 @@ impl SummonClient {
                 },
                 "context": {
                     "type": "string",
-                    "description": "Reference context to inject into the delegate's system prompt. Use for background information, file contents, or constraints the delegate needs but that aren't part of the task instructions."
+                    "description": "Relevant user goal, constraints and necessary background. A fresh worker does not inherit the parent conversation."
                 },
                 "working_dir": {
                     "type": "string",
@@ -549,13 +564,8 @@ impl SummonClient {
              1. Ad-hoc: Provide `instructions` for a custom task\n\
              2. Source-based: Provide `source` name to run a subrecipe, recipe, or agent\n\
              3. Combined: Pair a source with a task (e.g., source: \"deploy\", instructions: \"deploy to staging\")\n\
-             4. Resume: Provide `resume` with the subagent ID of a failed or cancelled delegate to continue it instead of starting over. If the user says to continue after a stop, resume the ones from the latest stop unless they name others. A completed delegate can be resumed with `instructions` holding a follow-up; it keeps its earlier context.\n\n\
-             Effective Delegation:\n\
-             - Delegates know only instructions + source content\n\
-             - Use team to exchange notes, send guidance, check status or cancel. Prefer flat teams.\n\
-             - You get a delegate's result back once it finishes.\n\n\
-             Research (read-only): delegates explore and report back.\n\
-             For writes assign exclusive files to engineers. Use background for independent work, and team wait to collect results before finalizing."
+             4. Resume: Provide `resume` and optionally `instructions` to retry unfinished work with its context. For a successful or previously completed task, supply follow-up instructions. When asked to continue after a stop, resume workers from the latest stop unless the user specifies others.\n\n\
+             Assign one distinct deliverable with acceptance criteria. Give engineers exclusive files. Use background for independent work. A reported outcome includes the worker's findings. Verify unresolved claims before relying on them."
                 .to_string(),
             schema.as_object().unwrap().clone(),
         )
@@ -917,7 +927,12 @@ impl SummonClient {
                 "Subagent {subagent_id} does not belong to this session"
             ));
         }
-        let completed = worker_output(&subagent).is_some();
+        let plan = orchestration::task(&subagent);
+        let completed = worker_output(&subagent).is_some()
+            && matches!(
+                plan.as_ref().and_then(|task| task.outcome),
+                None | Some(orchestration::Outcome::Succeeded)
+            );
         let instructions = instructions.filter(|text| !text.trim().is_empty());
         if instructions.is_none() && completed {
             return Err(format!(
@@ -930,9 +945,10 @@ impl SummonClient {
             .await
             .map_err(|e| format!("Failed to save the resume instructions: {e}"))?;
 
-        if let Some(mut plan) = orchestration::task(&subagent) {
+        if let Some(mut plan) = plan {
             plan.status = "queued".to_string();
             plan.result = None;
+            plan.outcome = None;
             session_manager
                 .set_extension_state(subagent_id, &plan)
                 .await
@@ -981,6 +997,7 @@ impl SummonClient {
             acceptance: params.acceptance.clone().unwrap_or_default(),
             background: params.background,
             external: entry.agent().is_some(),
+            report_required: recipe.response.is_none(),
             ..Default::default()
         };
         plan.validate(
@@ -993,10 +1010,12 @@ impl SummonClient {
         let mut extension_data = ExtensionData::default();
         let instructions = plan.instructions();
         if !instructions.is_empty() {
-            recipe.instructions = Some(build_instructions_with_context(
-                &instructions,
-                recipe.instructions.as_deref().unwrap_or_default(),
-            ));
+            let mut assignment = format!("# Assignment\n\n{instructions}");
+            if let Some(existing) = recipe.instructions.filter(|text| !text.is_empty()) {
+                assignment.push_str("\n\n");
+                assignment.push_str(&existing);
+            }
+            recipe.instructions = Some(assignment);
         }
         if plan.external {
             if !orchestration::external_allowed(&subagent_config.provider_name) {
@@ -1036,11 +1055,7 @@ impl SummonClient {
                 .max_turns = Some(max_turns);
             if recipe.response.is_none() {
                 recipe.response = Some(Response {
-                    json_schema: serde_json::json!({
-                        "type": "object",
-                        "properties": {"summary": {"type": "string"}},
-                        "required": ["summary"]
-                    }),
+                    json_schema: orchestration::report_schema(),
                 });
             }
             recipe
@@ -1516,17 +1531,12 @@ impl SummonClient {
 #[async_trait]
 impl PlatformExtension for SummonClient {
     async fn list_tools(&self, session_id: &str) -> Result<Vec<Tool>, Error> {
-        let session = self
-            .context
-            .session_manager
-            .get_session(session_id, false)
-            .await;
         let mut tools = vec![
             self.create_load_tool(),
             orchestration::team_tool(),
             orchestration::question_tool(),
         ];
-        if session.as_ref().map_or(true, orchestration::can_delegate) {
+        if self.can_delegate(session_id).await {
             tools.push(self.create_delegate_tool());
         }
 
@@ -1601,9 +1611,11 @@ impl PlatformExtension for SummonClient {
     }
 
     async fn get_instructions(&self, session_id: &str, working_dir: &Path) -> Option<String> {
+        if !self.can_delegate(session_id).await {
+            return None;
+        }
         let sources = self.get_sources(session_id, working_dir).await;
-        let instructions = build_subagent_instructions(&sources);
-        (!instructions.is_empty()).then_some(instructions)
+        Some(build_subagent_instructions(&sources))
     }
 }
 
@@ -1782,11 +1794,12 @@ mod tests {
             child.model_config.as_ref().unwrap().cache_ttl().as_deref(),
             Some("5m")
         );
+        assert!(orchestration::task(&child).unwrap().report_required);
         let recipe = child.recipe.as_ref().unwrap();
         assert_eq!(recipe.settings.as_ref().unwrap().max_turns, Some(3));
         assert_eq!(
             recipe.response.as_ref().unwrap().json_schema["required"],
-            serde_json::json!(["summary"])
+            serde_json::json!(["outcome", "summary"])
         );
         assert!(
             EnabledExtensionsState::from_extension_data(&child.extension_data)
@@ -2071,6 +2084,70 @@ mod tests {
         }
         let untouched = manager.get_session(&subagent.id, true).await?;
         assert!(untouched.conversation.as_ref().unwrap().is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn delegation_guidance_tracks_available_tools_even_without_named_agents() -> Result<()> {
+        let _root = crate::config::paths::IsolatedPathRoot::new();
+        let dir = TempDir::new()?;
+        let manager = Arc::new(crate::session::SessionManager::new(dir.path().to_owned()));
+        let parent = create_session(&manager, &dir, SessionType::User, None).await?;
+        let child = create_session(&manager, &dir, SessionType::SubAgent, Some(&parent.id)).await?;
+        let client = SummonClient::new(create_test_context_with_session_manager(manager))?;
+        let guidance = client
+            .get_instructions(&parent.id, dir.path())
+            .await
+            .unwrap();
+        assert!(guidance.contains("Coordinating work"));
+        assert!(!guidance.contains("following named subagents"));
+        assert!(client
+            .get_instructions(&child.id, dir.path())
+            .await
+            .is_none());
+        assert!(!client
+            .list_tools(&child.id)
+            .await?
+            .iter()
+            .any(|tool| tool.name == "delegate"));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn resume_unfinished_report_clears_previous_outcome() -> Result<()> {
+        let dir = TempDir::new()?;
+        let manager = Arc::new(crate::session::SessionManager::new(dir.path().to_owned()));
+        let parent = create_session(&manager, &dir, SessionType::User, None).await?;
+        let client = SummonClient::new(create_test_context_with_session_manager(manager.clone()))?;
+        for outcome in [
+            orchestration::Outcome::Partial,
+            orchestration::Outcome::Blocked,
+            orchestration::Outcome::Failed,
+        ] {
+            let child =
+                create_session(&manager, &dir, SessionType::SubAgent, Some(&parent.id)).await?;
+            complete_task(&manager, &child.id).await?;
+            manager
+                .set_extension_state(
+                    &child.id,
+                    &Task {
+                        report_required: true,
+                        status: "completed".to_string(),
+                        outcome: Some(outcome),
+                        result: Some("missing evidence".to_string()),
+                        ..Default::default()
+                    },
+                )
+                .await?;
+            resume(&client, &parent.id, serde_json::json!({"resume": child.id}))
+                .await
+                .map_err(anyhow::Error::msg)?;
+            let saved = orchestration::task(&manager.get_session(&child.id, false).await?).unwrap();
+            assert_eq!(saved.status, "queued");
+            assert_eq!(saved.outcome, None);
+            assert_eq!(saved.result, None);
+            assert!(saved.report_required);
+        }
         Ok(())
     }
 

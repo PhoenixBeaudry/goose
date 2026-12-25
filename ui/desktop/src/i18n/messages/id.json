@@ -4472,9 +4472,6 @@
   "team.close": {
     "defaultMessage": "Tutup panel agen"
   },
-  "team.completed": {
-    "defaultMessage": "Selesai"
-  },
   "team.confirm": {
     "defaultMessage": "Hentikan agen?"
   },
@@ -4491,7 +4488,7 @@
     "defaultMessage": "Sematkan panel agen di samping"
   },
   "team.done": {
-    "defaultMessage": "{done} dari {total} selesai"
+    "defaultMessage": "{done} dari {total} berhasil"
   },
   "team.error": {
     "defaultMessage": "Kesalahan"
@@ -4550,6 +4547,12 @@
   "team.parent": {
     "defaultMessage": "Ditugaskan oleh"
   },
+  "team.partial": {
+    "defaultMessage": "Sebagian"
+  },
+  "team.pendingDependency": {
+    "defaultMessage": "Menunggu tugas lain"
+  },
   "team.prompt": {
     "defaultMessage": "Instruksi"
   },
@@ -4586,6 +4589,9 @@
   "team.stopping": {
     "defaultMessage": "Penghentian diminta"
   },
+  "team.succeeded": {
+    "defaultMessage": "Berhasil"
+  },
   "team.title": {
     "defaultMessage": "Agen"
   },
@@ -4600,6 +4606,9 @@
   },
   "team.toolResult": {
     "defaultMessage": "Hasil alat"
+  },
+  "team.unverified": {
+    "defaultMessage": "Belum diverifikasi"
   },
   "team.updated": {
     "defaultMessage": "Pembaruan terakhir"
