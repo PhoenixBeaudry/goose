@@ -1,4 +1,31 @@
 {
+  "agentQuestion.answer": {
+    "defaultMessage": "你的回答"
+  },
+  "agentQuestion.answered": {
+    "defaultMessage": "已回答"
+  },
+  "agentQuestion.custom": {
+    "defaultMessage": "輸入自己的回答…"
+  },
+  "agentQuestion.external": {
+    "defaultMessage": "外部後端"
+  },
+  "agentQuestion.recommended": {
+    "defaultMessage": "建議"
+  },
+  "agentQuestion.respond": {
+    "defaultMessage": "回答問題"
+  },
+  "agentQuestion.send": {
+    "defaultMessage": "傳送回答"
+  },
+  "agentQuestion.skip": {
+    "defaultMessage": "略過"
+  },
+  "agentQuestion.skipped": {
+    "defaultMessage": "已略過"
+  },
   "announcementModal.gotIt": {
     "defaultMessage": "知道了！"
   },
@@ -1534,6 +1561,24 @@
   },
   "instructionsEditor.title": {
     "defaultMessage": "指示編輯器"
+  },
+  "interruptedRun.advice": {
+    "defaultMessage": "已儲存的進度仍在。繼續前，請先確認已完成的工作。"
+  },
+  "interruptedRun.draft": {
+    "defaultMessage": "草擬繼續指示"
+  },
+  "interruptedRun.oom": {
+    "defaultMessage": "伺服器記憶體已耗盡。"
+  },
+  "interruptedRun.prompt": {
+    "defaultMessage": "檢查已儲存的進度和目前的檔案。只繼續未完成的工作。重複任何會影響外部的操作前，請先詢問。"
+  },
+  "interruptedRun.restart": {
+    "defaultMessage": "伺服器已重新啟動。"
+  },
+  "interruptedRun.unknown": {
+    "defaultMessage": "執行意外停止。"
   },
   "jsonSchemaEditor.cancel": {
     "defaultMessage": "取消"
@@ -3803,6 +3848,9 @@
   "sessions.close": {
     "defaultMessage": "關閉"
   },
+  "sessions.delete.busy": {
+    "defaultMessage": "請先停止執行中的工作，再刪除此聊天。"
+  },
   "sessions.delete.message": {
     "defaultMessage": "您確定要刪除工作階段「{name}」嗎？此動作無法復原。"
   },
@@ -3889,6 +3937,9 @@
   },
   "sessions.toast.updated": {
     "defaultMessage": "已成功更新工作階段描述"
+  },
+  "settings.agentLoop.operations.contextCompaction.capacity": {
+    "defaultMessage": "{count, number} 個權杖"
   },
   "settings.appearance.description": {
     "defaultMessage": "設定 goose 在您系統上的顯示方式"
@@ -4262,12 +4313,6 @@
   "subRecipeModal.subtitle": {
     "defaultMessage": "設定可在配方執行期間作為工具呼叫的子配方"
   },
-  "subagentSessionNotice.loadLatestProgress": {
-    "defaultMessage": "載入最新進度"
-  },
-  "subagentSessionNotice.notice": {
-    "defaultMessage": "子代理的進度不會在此即時顯示。"
-  },
   "switchModelModal.backToModelList": {
     "defaultMessage": "返回模型清單"
   },
@@ -4391,6 +4436,177 @@
   "switchModelModal.useOtherProvider": {
     "defaultMessage": "使用其他提供者"
   },
+  "team.acceptance": {
+    "defaultMessage": "驗收標準"
+  },
+  "team.actionFailed": {
+    "defaultMessage": "要求失敗。{error}"
+  },
+  "team.activity": {
+    "defaultMessage": "活動"
+  },
+  "team.approval": {
+    "defaultMessage": "要求輸入"
+  },
+  "team.assignment": {
+    "defaultMessage": "工作"
+  },
+  "team.assistant": {
+    "defaultMessage": "回覆"
+  },
+  "team.attention": {
+    "defaultMessage": "需要注意（{count}）"
+  },
+  "team.background": {
+    "defaultMessage": "背景"
+  },
+  "team.blocked": {
+    "defaultMessage": "已封鎖"
+  },
+  "team.cancel": {
+    "defaultMessage": "停止"
+  },
+  "team.cancelled": {
+    "defaultMessage": "已取消"
+  },
+  "team.close": {
+    "defaultMessage": "關閉代理程式面板"
+  },
+  "team.completed": {
+    "defaultMessage": "已完成"
+  },
+  "team.confirm": {
+    "defaultMessage": "停止代理程式？"
+  },
+  "team.coordinator": {
+    "defaultMessage": "協調者"
+  },
+  "team.created": {
+    "defaultMessage": "建立時間"
+  },
+  "team.dependsOn": {
+    "defaultMessage": "相依項目"
+  },
+  "team.dock": {
+    "defaultMessage": "將代理程式面板停駐在側邊"
+  },
+  "team.done": {
+    "defaultMessage": "已完成 {done}/{total}"
+  },
+  "team.error": {
+    "defaultMessage": "錯誤"
+  },
+  "team.execution": {
+    "defaultMessage": "執行方式"
+  },
+  "team.expand": {
+    "defaultMessage": "展開代理程式面板"
+  },
+  "team.external": {
+    "defaultMessage": "外部"
+  },
+  "team.failed": {
+    "defaultMessage": "失敗"
+  },
+  "team.files": {
+    "defaultMessage": "指派的檔案"
+  },
+  "team.foreground": {
+    "defaultMessage": "前景"
+  },
+  "team.instruction": {
+    "defaultMessage": "提供指示給此代理程式…"
+  },
+  "team.interrupted": {
+    "defaultMessage": "已中斷"
+  },
+  "team.keep": {
+    "defaultMessage": "繼續執行"
+  },
+  "team.latest": {
+    "defaultMessage": "跳至最新項目"
+  },
+  "team.loading": {
+    "defaultMessage": "正在載入活動…"
+  },
+  "team.missing": {
+    "defaultMessage": "此代理程式無法使用。"
+  },
+  "team.model": {
+    "defaultMessage": "模型"
+  },
+  "team.noActivity": {
+    "defaultMessage": "尚無活動"
+  },
+  "team.note": {
+    "defaultMessage": "共用備註"
+  },
+  "team.open": {
+    "defaultMessage": "檢視代理程式活動"
+  },
+  "team.output": {
+    "defaultMessage": "輸出"
+  },
+  "team.parent": {
+    "defaultMessage": "指派者"
+  },
+  "team.prompt": {
+    "defaultMessage": "指示"
+  },
+  "team.queued": {
+    "defaultMessage": "排隊中"
+  },
+  "team.recent": {
+    "defaultMessage": "正在顯示近期活動"
+  },
+  "team.reconnect": {
+    "defaultMessage": "已暫停更新"
+  },
+  "team.retry": {
+    "defaultMessage": "重試"
+  },
+  "team.role": {
+    "defaultMessage": "角色"
+  },
+  "team.running": {
+    "defaultMessage": "執行中"
+  },
+  "team.runningCount": {
+    "defaultMessage": "執行中 {count}"
+  },
+  "team.sent": {
+    "defaultMessage": "已傳送指示"
+  },
+  "team.session": {
+    "defaultMessage": "工作階段 ID"
+  },
+  "team.steer": {
+    "defaultMessage": "傳送指示"
+  },
+  "team.stopping": {
+    "defaultMessage": "已要求停止"
+  },
+  "team.title": {
+    "defaultMessage": "代理程式"
+  },
+  "team.tokens": {
+    "defaultMessage": "{count, number} 個權杖"
+  },
+  "team.tool": {
+    "defaultMessage": "工具呼叫"
+  },
+  "team.toolCount": {
+    "defaultMessage": "呼叫工具 {count, number} 次"
+  },
+  "team.toolResult": {
+    "defaultMessage": "工具結果"
+  },
+  "team.updated": {
+    "defaultMessage": "上次更新"
+  },
+  "team.waiting": {
+    "defaultMessage": "等待中"
+  },
   "telemetryConsentPrompt.description": {
     "defaultMessage": "您願意分享匿名使用資料以協助改善 goose 嗎？我們絕不會收集您的對話、程式碼或個人資料。"
   },
@@ -4495,9 +4711,6 @@
   },
   "toolCallWithResponse.toolResultAlt": {
     "defaultMessage": "工具結果"
-  },
-  "toolCallWithResponse.viewSubagentSession": {
-    "defaultMessage": "檢視子代理工作階段"
   },
   "toolConfirmation.allowToolCallWithName": {
     "defaultMessage": "允許 {toolName}？"
@@ -4740,7 +4953,7 @@
     "defaultMessage": "封鎖上限"
   },
   "settings.agentLoop.operations.contextCompaction.description": {
-    "defaultMessage": "在內容視窗填滿前摘要對話記錄。"
+    "defaultMessage": "依照每個模型的上下文視窗自動摘要先前的訊息，為回覆保留空間。"
   },
   "settings.agentLoop.operations.contextCompaction.title": {
     "defaultMessage": "內容壓縮"
@@ -4783,12 +4996,6 @@
   },
   "settings.agentLoop.operations.stopHooks.title": {
     "defaultMessage": "停止掛鉤"
-  },
-  "settings.agentLoop.operations.threshold.label": {
-    "defaultMessage": "閾值 %"
-  },
-  "settings.agentLoop.operations.tokenLimit.label": {
-    "defaultMessage": "詞元上限"
   },
   "settings.agentLoop.operations.toolPairCompaction.description": {
     "defaultMessage": "摘要較早的工具請求和回應以節省內容。留空時自動設定截斷值。"

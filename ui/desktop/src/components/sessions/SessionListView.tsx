@@ -27,7 +27,7 @@ import { groupSessionsByDate, sessionActivityAt, type DateGroup } from '../../ut
 import { errorMessage } from '../../utils/conversionUtils';
 import { Skeleton } from '../ui/skeleton';
 import { toast } from 'react-toastify';
-import { ConfirmationModal } from '../ui/ConfirmationModal';
+import { DeleteSessionDialog, deleteLabels } from './DeleteSessionDialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,7 +35,6 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
 import {
-  acpDeleteSession,
   acpExportSession,
   acpForkSession,
   acpImportSession,
@@ -44,9 +43,6 @@ import {
   type SessionListItem,
 } from '../../acp/sessions';
 import type { SessionExportFormat } from '@aaif/goose-acp-client';
-import { acpChatSessionActions } from '../../acp/chatSessionStore';
-import { cancelAcpPermissionRequestsForSession } from '../../acp/permissionRequests';
-import { cancelAcpElicitationRequestsForSession } from '../../acp/elicitationRequests';
 import { getSearchShortcutText } from '../../utils/keyboardShortcuts';
 
 const i18n = defineMessages({
@@ -55,7 +51,6 @@ const i18n = defineMessages({
     id: 'sessions.edit.placeholder',
     defaultMessage: 'Enter session description',
   },
-  cancel: { id: 'sessions.cancel', defaultMessage: 'Cancel' },
   save: { id: 'sessions.save', defaultMessage: 'Save' },
   saving: { id: 'sessions.saving', defaultMessage: 'Saving...' },
   sessionUpdated: {
@@ -86,12 +81,6 @@ const i18n = defineMessages({
     defaultMessage: 'Try adjusting your search terms',
   },
   loadingMore: { id: 'sessions.loadingMore', defaultMessage: 'Loading more sessions...' },
-  deleteTitle: { id: 'sessions.delete.title', defaultMessage: 'Delete Session' },
-  deleteMessage: {
-    id: 'sessions.delete.message',
-    defaultMessage:
-      'Are you sure you want to delete the session "{name}"? This action cannot be undone.',
-  },
   duplicateSuccess: {
     id: 'sessions.toast.duplicated',
     defaultMessage: 'Session "{name}" duplicated successfully',
@@ -99,11 +88,6 @@ const i18n = defineMessages({
   duplicateFailed: {
     id: 'sessions.toast.duplicateFailed',
     defaultMessage: 'Failed to duplicate session: {error}',
-  },
-  deleteSuccess: { id: 'sessions.toast.deleted', defaultMessage: 'Session deleted successfully' },
-  deleteFailed: {
-    id: 'sessions.toast.deleteFailed',
-    defaultMessage: 'Failed to delete session "{name}": {error}',
   },
   importSuccess: { id: 'sessions.toast.imported', defaultMessage: 'Session imported successfully' },
   importFailed: {
@@ -119,7 +103,6 @@ const i18n = defineMessages({
   openInNewWindow: { id: 'sessions.action.openNewWindow', defaultMessage: 'Open in new window' },
   editSessionName: { id: 'sessions.action.editName', defaultMessage: 'Edit session name' },
   duplicateSession: { id: 'sessions.action.duplicate', defaultMessage: 'Duplicate session' },
-  deleteSession: { id: 'sessions.action.delete', defaultMessage: 'Delete session' },
   exportSession: { id: 'sessions.action.export', defaultMessage: 'Export session' },
   exportAsJson: { id: 'sessions.action.exportJson', defaultMessage: 'JSON' },
   exportAsMarkdown: { id: 'sessions.action.exportMarkdown', defaultMessage: 'Markdown' },
@@ -239,7 +222,7 @@ const EditSessionModal = React.memo<EditSessionModalProps>(
 
           <div className="flex justify-end space-x-3 mt-6">
             <Button onClick={handleCancel} variant="ghost" disabled={isUpdating}>
-              {intl.formatMessage(i18n.cancel)}
+              {intl.formatMessage(deleteLabels.cancel)}
             </Button>
             <Button
               onClick={handleSave}
@@ -296,7 +279,6 @@ const SessionListView: React.FC<SessionListViewProps> = React.memo(({ onSelectSe
   const [editingSession, setEditingSession] = useState<SessionListItem | null>(null);
 
   // Delete confirmation modal state
-  const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
   const [sessionToDelete, setSessionToDelete] = useState<SessionListItem | null>(null);
 
   const [includeAcpSessions, setIncludeAcpSessions] = useState(
@@ -523,11 +505,6 @@ const SessionListView: React.FC<SessionListViewProps> = React.memo(({ onSelectSe
     setShowEditModal(true);
   }, []);
 
-  const handleDeleteSession = useCallback((session: SessionListItem) => {
-    setSessionToDelete(session);
-    setShowDeleteConfirmation(true);
-  }, []);
-
   const handleDuplicateSession = useCallback(
     async (session: SessionListItem) => {
       try {
@@ -544,40 +521,6 @@ const SessionListView: React.FC<SessionListViewProps> = React.memo(({ onSelectSe
     },
     [loadSessions, intl]
   );
-
-  const handleConfirmDelete = useCallback(async () => {
-    if (!sessionToDelete) return;
-
-    setShowDeleteConfirmation(false);
-    const sessionToDeleteId = sessionToDelete.id;
-    const sessionName = sessionToDelete.name;
-    setSessionToDelete(null);
-
-    try {
-      await acpDeleteSession(sessionToDeleteId);
-      toast.success(intl.formatMessage(i18n.deleteSuccess));
-      window.dispatchEvent(
-        new CustomEvent(AppEvents.SESSION_DELETED, { detail: { sessionId: sessionToDeleteId } })
-      );
-      cancelAcpPermissionRequestsForSession(sessionToDeleteId);
-      cancelAcpElicitationRequestsForSession(sessionToDeleteId);
-      acpChatSessionActions.deleteSnapshot(sessionToDeleteId);
-    } catch (error) {
-      console.error('Error deleting session:', error);
-      toast.error(
-        intl.formatMessage(i18n.deleteFailed, {
-          name: sessionName,
-          error: errorMessage(error, 'Unknown error'),
-        })
-      );
-    }
-    await loadSessions();
-  }, [sessionToDelete, loadSessions, intl]);
-
-  const handleCancelDelete = useCallback(() => {
-    setShowDeleteConfirmation(false);
-    setSessionToDelete(null);
-  }, []);
 
   const handleExportSession = useCallback(
     async (session: SessionListItem, format: SessionExportFormat) => {
@@ -777,7 +720,7 @@ const SessionListView: React.FC<SessionListViewProps> = React.memo(({ onSelectSe
           <button
             onClick={handleDeleteClick}
             className="p-2 rounded hover:bg-red-50 dark:hover:bg-red-900/20 cursor-pointer transition-colors"
-            title={intl.formatMessage(i18n.deleteSession)}
+            title={intl.formatMessage(deleteLabels.action)}
           >
             <Trash2 className="w-3 h-3 text-red-500 hover:text-red-600" />
           </button>
@@ -895,7 +838,7 @@ const SessionListView: React.FC<SessionListViewProps> = React.memo(({ onSelectSe
                   session={session}
                   onEditClick={handleEditSession}
                   onDuplicateClick={handleDuplicateSession}
-                  onDeleteClick={handleDeleteSession}
+                  onDeleteClick={setSessionToDelete}
                   onExportClick={handleExportSession}
                   onOpenInNewWindow={handleOpenInNewWindow}
                 />
@@ -946,7 +889,7 @@ const SessionListView: React.FC<SessionListViewProps> = React.memo(({ onSelectSe
                             session={session}
                             onEditClick={handleEditSession}
                             onDuplicateClick={handleDuplicateSession}
-                            onDeleteClick={handleDeleteSession}
+                            onDeleteClick={setSessionToDelete}
                             onExportClick={handleExportSession}
                             onOpenInNewWindow={handleOpenInNewWindow}
                           />
@@ -1092,16 +1035,14 @@ const SessionListView: React.FC<SessionListViewProps> = React.memo(({ onSelectSe
         onSave={handleModalSave}
       />
 
-      <ConfirmationModal
-        isOpen={showDeleteConfirmation}
-        title={intl.formatMessage(i18n.deleteTitle)}
-        message={intl.formatMessage(i18n.deleteMessage, { name: sessionToDelete?.name ?? '' })}
-        confirmLabel={intl.formatMessage(i18n.deleteTitle)}
-        cancelLabel={intl.formatMessage(i18n.cancel)}
-        confirmVariant="destructive"
-        onConfirm={handleConfirmDelete}
-        onCancel={handleCancelDelete}
-      />
+      {sessionToDelete && (
+        <DeleteSessionDialog
+          session={sessionToDelete}
+          busy={false}
+          onClose={() => setSessionToDelete(null)}
+          onDeleted={loadSessions}
+        />
+      )}
     </>
   );
 });

@@ -1062,11 +1062,111 @@ async fn a_subagent_asks_the_parents_client_for_approval_in_the_parents_mode() -
     );
     api.on("printed it").reply("the subagent printed it");
 
+    let (approved, text) = approve_delegation(&services, &session_id).await?;
+    assert_eq!(approved, ["delegate", "shell"]);
+    assert!(text.ends_with("the subagent printed it"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn nested_delegation_forwards_leaf_approvals_and_applies_role_instructions() -> Result<()> {
+    let (services, api, session_id, _temp_dir) = agent_with_dummy_api().await?;
+    let _guard = openai_env_with_limits(&api, 2, 300);
+    services
+        .session_manager
+        .update(&session_id)
+        .goose_mode(GooseMode::Approve)
+        .apply()
+        .await?;
+    enable_developer(&services, &session_id).await?;
+    enable_summon(&services, &session_id).await?;
+
+    api.on("hand this off").call(
+        "delegate",
+        json!({"instructions":"coordinate verification", "role":"coordinator", "max_turns":3}),
+    );
+    api.on("coordinate verification").call(
+        "delegate",
+        json!({
+            "instructions":"check the marker",
+            "role":"tester",
+            "acceptance":"Report the observed marker value",
+            "max_turns":3
+        }),
+    );
+    api.on("check the marker")
+        .call("shell", json!({"command":"printf 'nested-%s' verified"}));
+    api.on("nested-verified").call(
+        oi_kit_agent::final_output::FINAL_OUTPUT_TOOL_NAME,
+        json!({"summary":"leaf verified"}),
+    );
+    api.on("leaf verified").call(
+        oi_kit_agent::final_output::FINAL_OUTPUT_TOOL_NAME,
+        json!({"summary":"coordinator verified"}),
+    );
+    api.on("coordinator verified")
+        .reply("verification complete");
+
+    let (approved, text) = approve_delegation(&services, &session_id).await?;
+    assert_eq!(approved, ["delegate", "delegate", "shell"]);
+    assert!(text.ends_with("verification complete"));
+    let calls = api.calls();
+    let tester = calls
+        .iter()
+        .find(|call| call.system_contains("Report the observed marker value"))
+        .expect("the tester received its acceptance criteria");
+    assert!(tester.system_contains("Verify the changes"));
+    assert!(tester.advertises_tool("shell"));
+    assert!(!tester.advertises_tool("delegate"));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn worker_shell_timeout_releases_the_worker_and_resumes_the_parent() -> Result<()> {
+    let (services, api, session_id, _temp_dir) = agent_with_dummy_api().await?;
+    let _guard = openai_env_with_limits(&api, 1, 1);
+    enable_developer(&services, &session_id).await?;
+    enable_summon(&services, &session_id).await?;
+    api.on("test a deadline").call(
+        "delegate",
+        json!({ "instructions": "run a slow shell", "max_turns": 3 }),
+    );
+    api.on("run a slow shell")
+        .call("shell", json!({ "command": "sleep 30", "timeout_secs": 0 }));
+    api.on("Command timed out after 1 second").call(
+        oi_kit_agent::final_output::FINAL_OUTPUT_TOOL_NAME,
+        json!({ "summary": "worker timeout handled" }),
+    );
+    api.on("worker timeout handled").reply("parent resumed");
+    let messages = tokio::time::timeout(
+        Duration::from_secs(10),
+        reply_messages(
+            &services,
+            session_id.clone(),
+            Message::user().with_text("test a deadline"),
+        ),
+    )
+    .await??;
+    assert!(messages
+        .iter()
+        .map(Message::as_concat_text)
+        .collect::<String>()
+        .ends_with("parent resumed"));
+    let child = delegated_subagent_id(&services, &session_id).await?;
+    assert!(!services.worker_active(&child));
+    Ok(())
+}
+
+async fn approve_delegation(
+    services: &Arc<StateMachineServices>,
+    session_id: &str,
+) -> Result<(Vec<String>, String)> {
     let mut stream = services
         .reply(
             Message::user().with_text("hand this off"),
             SessionConfig {
-                id: session_id.clone(),
+                id: session_id.to_owned(),
                 schedule_id: None,
                 max_turns: Some(3),
             },
@@ -1075,7 +1175,7 @@ async fn a_subagent_asks_the_parents_client_for_approval_in_the_parents_mode() -
         .await?;
     let mut approved_tools = Vec::new();
     let mut texts = Vec::new();
-    while let Some(event) = stream.next().await {
+    while let Some(event) = tokio::time::timeout(Duration::from_secs(30), stream.next()).await? {
         let AgentEvent::Message(message) = event? else {
             continue;
         };
@@ -1089,14 +1189,12 @@ async fn a_subagent_asks_the_parents_client_for_approval_in_the_parents_mode() -
             };
             approved_tools.push(tool_name.clone());
             services
-                .submit_tool_confirmation(&session_id, id, Permission::AllowOnce)
+                .submit_tool_confirmation(session_id, id, Permission::AllowOnce)
                 .await?;
         }
     }
 
-    assert_eq!(approved_tools, vec!["delegate", "shell"]);
-    assert!(texts.concat().ends_with("the subagent printed it"));
-    Ok(())
+    Ok((approved_tools, texts.concat()))
 }
 
 fn serve_elicit_fixture(read: tokio::io::DuplexStream, write: tokio::io::DuplexStream) {
@@ -1398,7 +1496,20 @@ async fn cancelling_the_parent_ends_a_waiting_subagent() -> Result<()> {
 }
 
 fn openai_env_for(api: &DummyApi) -> env_lock::EnvGuard<'static> {
+    openai_env_with_limits(api, 1, 300)
+}
+
+fn openai_env_with_limits(
+    api: &DummyApi,
+    depth: usize,
+    timeout_secs: u64,
+) -> env_lock::EnvGuard<'static> {
     env_lock::lock_env([
+        ("GOOSE_MAX_AGENT_DEPTH", Some(depth.to_string())),
+        (
+            "GOOSE_TEAM_SHELL_TIMEOUT_SECS",
+            Some(timeout_secs.to_string()),
+        ),
         ("OPENAI_API_KEY", Some("fake-openai-no-keyring".to_string())),
         ("OPENAI_HOST", Some(api.uri())),
         ("OPENAI_BASE_PATH", Some("chat/completions".to_string())),
@@ -1693,5 +1804,379 @@ async fn a_finished_turn_gives_its_place_to_the_session_opened_meanwhile() -> Re
     }
     assert!(services.runtime.is_attached("newer", 1));
     assert!(!services.runtime.is_attached(&session_id, 1));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn background_worker_overlaps_parent_and_wait_delivers_result() -> Result<()> {
+    let (services, api, session_id, dir) = agent_with_dummy_api().await?;
+    let _guard = openai_env_for(&api);
+    enable_developer(&services, &session_id).await?;
+    enable_summon(&services, &session_id).await?;
+    api.on("coordinate two steps").call(
+        "delegate",
+        json!({
+            "instructions":"wait for project marker", "background":true, "max_turns":3
+        }),
+    );
+    api.on("wait for project marker").call("shell",json!({
+        "command":"while [ ! -f ready.txt ]; do sleep 0.05; done; cat ready.txt", "timeout_secs":5
+    }));
+    api.on("Delegated to subagent").call(
+        "write",
+        json!({"path":"ready.txt","content":"parent unblocked child"}),
+    );
+    api.on("Created ready.txt")
+        .call("team", json!({"action":"wait"}));
+    api.on("parent unblocked child")
+        .call("final_output", json!({"summary":"marker acknowledged"}));
+    api.on("marker acknowledged").reply("both finished");
+    let stream = services
+        .reply(
+            Message::user().with_text("coordinate two steps"),
+            SessionConfig {
+                id: session_id.clone(),
+                schedule_id: None,
+                max_turns: Some(6),
+            },
+            None,
+        )
+        .await?;
+    tokio::time::timeout(Duration::from_secs(15), stream_messages(stream)).await??;
+    assert!(dir.path().join("ready.txt").exists());
+    let id = delegated_subagent_id(&services, &session_id).await?;
+    let session = services.session_manager.get_session(&id, false).await?;
+    let task = crate::agents::orchestration::task(&session).unwrap();
+    assert_eq!(task.status, "completed", "{task:?}");
+    assert!(task.background);
+    assert!(api.calls().iter().all(|c| c.uses_model("gpt-6.1-sol")));
+    assert!(parent_texts(&services, &session_id)
+        .await?
+        .iter()
+        .any(|text| text.contains("both finished")));
+    Ok(())
+}
+
+#[tokio::test]
+async fn scoped_engineer_cannot_write_unassigned_files_and_can_use_another_model() -> Result<()> {
+    let (services, api, session_id, dir) = agent_with_dummy_api().await?;
+    let _guard = openai_env_for(&api);
+    enable_developer(&services, &session_id).await?;
+    enable_summon(&services, &session_id).await?;
+    api.on("make one file").call(
+        "delegate",
+        json!({
+            "instructions":"create scoped example", "role":"engineer", "files":["out.txt"],
+            "model":"gpt-4o", "max_turns":5
+        }),
+    );
+    api.on("create scoped example")
+        .call("write", json!({"path":"unowned.txt","content":"invalid"}));
+    api.on("no active claim")
+        .call("write", json!({"path":"out.txt","content":"valid"}));
+    api.on("Created out.txt")
+        .call("final_output", json!({"summary":"file ready"}));
+    api.on("file ready").reply("finished example");
+    reply_messages(
+        &services,
+        session_id.clone(),
+        Message::user().with_text("make one file"),
+    )
+    .await?;
+    assert!(!dir.path().join("unowned.txt").exists());
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("out.txt"))?,
+        "valid"
+    );
+    let id = delegated_subagent_id(&services, &session_id).await?;
+    assert!(api
+        .calls()
+        .iter()
+        .any(|c| c.session_id() == Some(&id) && c.uses_model("gpt-4o")));
+    assert!(api
+        .calls()
+        .iter()
+        .any(|c| c.session_id() == Some(&session_id) && c.uses_model("gpt-6.1-sol")));
+    Ok(())
+}
+
+async fn answer_one_question(
+    services: &Arc<StateMachineServices>,
+    root: &str,
+    prompt: &str,
+    question: &str,
+    suggestions: &[&str],
+    answer: &str,
+) -> Result<(String, String)> {
+    let mut stream = services
+        .reply(
+            Message::user().with_text(prompt),
+            SessionConfig {
+                id: root.to_string(),
+                schedule_id: None,
+                max_turns: Some(5),
+            },
+            None,
+        )
+        .await?;
+    let requests = services.session_manager.action_required();
+    let mut origin = None;
+    let mut output = String::new();
+    while let Some(event) = tokio::time::timeout(Duration::from_secs(15), stream.next()).await? {
+        let AgentEvent::Message(message) = event? else {
+            continue;
+        };
+        output.push_str(&message.as_concat_text());
+        for action in message
+            .content
+            .iter()
+            .filter_map(MessageContent::as_action_required)
+        {
+            let ActionRequiredData::Elicitation {
+                id,
+                message,
+                requested_schema,
+            } = &action.data
+            else {
+                continue;
+            };
+            assert!(origin.is_none(), "second question shown to user: {message}");
+            assert!(message.contains(question), "{message}");
+            assert_eq!(requested_schema["properties"]["answer"]["type"], "string");
+            assert!(requested_schema["properties"]["answer"]
+                .get("enum")
+                .is_none());
+            let (worker, request_id) = requests.answered_request(root, id)?;
+            assert_eq!(requests.is_forwarded(id), worker != root);
+            let pending = requests
+                .pending_elicitation(root, id)
+                .await
+                .expect("pending question");
+            let context = pending.context.expect("trusted question context");
+            let details = &context["askUser"];
+            assert_eq!(details["options"], json!(suggestions));
+            if worker != root {
+                assert_ne!(request_id, *id);
+                assert_eq!(details["workerId"], worker);
+            } else {
+                assert!(details.get("workerId").is_none());
+            }
+            origin = Some(worker);
+            crate::elicitation::complete_elicitation_with_generated_message(
+                &services.session_manager,
+                root,
+                id,
+                crate::action_required_manager::ElicitationOutcome::Accept(
+                    json!({"answer": answer}),
+                ),
+            )
+            .await?;
+        }
+    }
+    Ok((
+        origin.expect("one question reached the root client"),
+        output,
+    ))
+}
+
+async fn assert_question_limit_error(
+    services: &StateMachineServices,
+    session_id: &str,
+) -> Result<()> {
+    let session = services
+        .session_manager
+        .get_session(session_id, true)
+        .await?;
+    let conversation = session.conversation.unwrap();
+    assert!(
+        conversation
+            .iter()
+            .flat_map(|message| &message.content)
+            .any(|content| {
+                let Some(response) = content.as_tool_response() else {
+                    return false;
+                };
+                match &response.tool_result {
+                    Ok(result) => {
+                        result.is_error == Some(true)
+                            && content
+                                .as_tool_response_text()
+                                .is_some_and(|text| text.contains("question limit"))
+                    }
+                    Err(error) => error.message.contains("question limit"),
+                }
+            }),
+        "the second caller must receive a question limit tool error"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn ask_user_coordinator_answer_blocks_worker_questions_until_the_next_turn() -> Result<()> {
+    let (services, api, root, _temp_dir) = agent_with_dummy_api().await?;
+    let _guard = openai_env_for(&api);
+    enable_summon(&services, &root).await?;
+    api.on("prepare a report").call(
+        "ask_user",
+        json!({
+            "question": "Which dataset?", "reason": "The report needs a source."
+        }),
+    );
+    api.on("regional sales").call(
+        "delegate",
+        json!({
+            "instructions": "check report settings", "max_turns": 3
+        }),
+    );
+    api.on("check report settings").call(
+        "ask_user",
+        json!({
+            "question": "Which font?", "reason": "The style guide lists two fonts."
+        }),
+    );
+    api.on("question limit")
+        .call("final_output", json!({"summary": "default style selected"}));
+    api.on("default style selected").reply("report ready");
+
+    let (origin, output) = answer_one_question(
+        &services,
+        &root,
+        "prepare a report",
+        "Which dataset?",
+        &[],
+        "regional sales",
+    )
+    .await?;
+    assert_eq!(origin, root);
+    assert!(output.ends_with("report ready"), "{output}");
+    assert!(api
+        .calls()
+        .iter()
+        .any(|call| call.session_id() == Some(&root) && call.input_contains("regional sales")));
+    let worker = delegated_subagent_id(&services, &root).await?;
+    assert_question_limit_error(&services, &worker).await?;
+
+    api.on("change the format").call(
+        "ask_user",
+        json!({
+            "question": "Which format?", "reason": "An export format is required."
+        }),
+    );
+    api.on("spreadsheet").reply("exported the report");
+    let (origin, output) = answer_one_question(
+        &services,
+        &root,
+        "change the format",
+        "Which format?",
+        &[],
+        "spreadsheet",
+    )
+    .await?;
+    assert_eq!(origin, root);
+    assert!(output.ends_with("exported the report"), "{output}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn ask_user_worker_question_reaches_root_and_consumes_the_team_allowance() -> Result<()> {
+    let (services, api, root, _temp_dir) = agent_with_dummy_api().await?;
+    let _guard = openai_env_for(&api);
+    enable_summon(&services, &root).await?;
+    api.on("prepare a translation").call(
+        "delegate",
+        json!({
+            "instructions": "choose a language", "max_turns": 3
+        }),
+    );
+    api.on("choose a language").call(
+        "ask_user",
+        json!({
+            "question": "Which language?", "reason": "The destination is ambiguous.",
+            "options": ["French", "German"]
+        }),
+    );
+    api.on("Swedish")
+        .call("final_output", json!({"summary": "translation completed"}));
+    api.on("translation completed").call(
+        "ask_user",
+        json!({
+            "question": "Which date style?", "reason": "The locale has multiple styles."
+        }),
+    );
+    api.on("question limit").reply("translation ready");
+
+    let (origin, output) = answer_one_question(
+        &services,
+        &root,
+        "prepare a translation",
+        "Which language?",
+        &["French", "German"],
+        "Swedish",
+    )
+    .await?;
+    let worker = delegated_subagent_id(&services, &root).await?;
+    assert_eq!(origin, worker);
+    assert!(api
+        .calls()
+        .iter()
+        .any(|call| call.session_id() == Some(&worker) && call.input_contains("Swedish")));
+    assert_question_limit_error(&services, &root).await?;
+    assert!(output.ends_with("translation ready"), "{output}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn ask_user_concurrent_siblings_show_only_one_question() -> Result<()> {
+    let (services, api, root, _temp_dir) = agent_with_dummy_api().await?;
+    let _guard = openai_env_for(&api);
+    enable_summon(&services, &root).await?;
+    api.on("prepare two exports").calls([
+        (
+            "first",
+            "delegate",
+            json!({"instructions":"select export destination A", "max_turns":3}),
+        ),
+        (
+            "second",
+            "delegate",
+            json!({"instructions":"select export destination B", "max_turns":3}),
+        ),
+    ]);
+    api.on("select export destination").call(
+        "ask_user",
+        json!({
+            "question": "Which archive?", "reason": "The destination affects retention."
+        }),
+    );
+    api.on("archive seven")
+        .call("final_output", json!({"summary":"found destination"}));
+    api.on("question limit")
+        .call("final_output", json!({"summary":"destination deferred"}));
+    api.on("found destination").reply("exports reviewed");
+    api.on("destination deferred").reply("exports reviewed");
+
+    let (origin, output) = answer_one_question(
+        &services,
+        &root,
+        "prepare two exports",
+        "Which archive?",
+        &[],
+        "archive seven",
+    )
+    .await?;
+    assert!(output.ends_with("exports reviewed"), "{output}");
+    let children = services.session_manager.child_sessions(&root).await?;
+    assert_eq!(children.len(), 2);
+    assert!(children.iter().any(|child| child.id == origin));
+    let sibling = children.iter().find(|child| child.id != origin).unwrap();
+    assert_question_limit_error(&services, &sibling.id).await?;
+    let received = |id: &str| {
+        api.calls()
+            .iter()
+            .any(|call| call.session_id() == Some(id) && call.input_contains("archive seven"))
+    };
+    assert!(received(&origin));
+    assert!(!received(&sibling.id));
     Ok(())
 }

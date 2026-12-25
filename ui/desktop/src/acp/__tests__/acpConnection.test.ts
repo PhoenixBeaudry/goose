@@ -89,6 +89,7 @@ describe('ACP connection ownership', () => {
     const [first, second] = await Promise.all([getAcpClient(), getAcpClient()]);
 
     expect(first).toBe(second);
+    expect(first.sessionMeta).toBeUndefined();
     expect(mockClientFactory.instances).toHaveLength(1);
     expect(mockClientFactory.initialize).toHaveBeenCalledTimes(1);
     expect(mockClientFactory.initialize).toHaveBeenCalledWith(
@@ -113,7 +114,7 @@ describe('ACP connection ownership', () => {
     const { getAcpClient } = await import('../acpConnection');
     const { acpChatSessionStore } = await import('../chatSessionStore');
     const { cancelAcpElicitationRequestsForSession } = await import('../elicitationRequests');
-    await getAcpClient();
+    expect((await getAcpClient()).sessionMeta).toEqual({ gooseKeepAlive: true });
 
     const sessionId = 'inherited-external-session';
     const callbacks = mockClientFactory.connectGooseAcpClient.mock.calls[0][1];
@@ -254,6 +255,29 @@ describe('ACP connection ownership', () => {
 
     expect(mockClientFactory.instances[0].client.connection.close).toHaveBeenCalledOnce();
     expect(mockClientFactory.instances).toHaveLength(2);
+  });
+
+  it('ignores session updates buffered on the old socket after wake', async () => {
+    const { getAcpClient, reconnectAcpAfterSystemResume } = await import('../acpConnection');
+    const { acpChatSessionStore } = await import('../chatSessionStore');
+    await getAcpClient();
+    const original = mockClientFactory.connectGooseAcpClient.mock.calls[0][1];
+    reconnectAcpAfterSystemResume();
+    await getAcpClient();
+    const sessionId = 'wake';
+    const update = {
+      sessionUpdate: 'session_info_update' as const,
+      _meta: { goose: { activeRunId: 'new' } },
+    };
+    await mockClientFactory.connectGooseAcpClient.mock.calls[1][1].sessionUpdate({
+      sessionId,
+      update,
+    });
+    await original.sessionUpdate({
+      sessionId,
+      update: { ...update, _meta: { goose: { activeRunId: null } } },
+    });
+    expect(acpChatSessionStore.getSnapshot(sessionId)?.activeRunId).toBe('new');
   });
 
   it('does nothing on system resume before ACP has been used', async () => {

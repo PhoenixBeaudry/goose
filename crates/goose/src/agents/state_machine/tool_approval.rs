@@ -40,9 +40,8 @@ impl<'a> GooseToolApproval<'a> {
     }
 }
 
-#[async_trait]
-impl ToolApproval<Session> for GooseToolApproval<'_> {
-    async fn check(
+impl GooseToolApproval<'_> {
+    async fn inspect(
         &self,
         session: &Session,
         conversation: &Conversation,
@@ -124,6 +123,28 @@ impl ToolApproval<Session> for GooseToolApproval<'_> {
                     serde_json::json!({ SECURITY_FINDING_ID_KEY: finding_id })
                 });
             decisions.push(ApprovalDecision::Ask { prompt, metadata });
+        }
+        Ok(decisions)
+    }
+}
+
+#[async_trait]
+impl ToolApproval<Session> for GooseToolApproval<'_> {
+    async fn check(
+        &self,
+        session: &Session,
+        conversation: &Conversation,
+        requests: &[&ToolRequest],
+    ) -> Result<Vec<ApprovalDecision>> {
+        let mut decisions = self.inspect(session, conversation, requests).await?;
+        for (request, decision) in requests.iter().zip(&mut decisions) {
+            if let Ok(call) = &request.tool_call {
+                if let Err(error) = self.services.check_worker_call(session, call) {
+                    *decision = ApprovalDecision::Deny {
+                        reason: error.to_string(),
+                    };
+                }
+            }
         }
         Ok(decisions)
     }

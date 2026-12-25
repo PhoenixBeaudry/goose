@@ -1,4 +1,31 @@
 {
+  "agentQuestion.answer": {
+    "defaultMessage": "La tua risposta"
+  },
+  "agentQuestion.answered": {
+    "defaultMessage": "Risposta inviata"
+  },
+  "agentQuestion.custom": {
+    "defaultMessage": "Scrivi la tua risposta…"
+  },
+  "agentQuestion.external": {
+    "defaultMessage": "Backend esterno"
+  },
+  "agentQuestion.recommended": {
+    "defaultMessage": "Consigliato"
+  },
+  "agentQuestion.respond": {
+    "defaultMessage": "Rispondi alla domanda"
+  },
+  "agentQuestion.send": {
+    "defaultMessage": "Invia risposta"
+  },
+  "agentQuestion.skip": {
+    "defaultMessage": "Salta"
+  },
+  "agentQuestion.skipped": {
+    "defaultMessage": "Domanda saltata"
+  },
   "announcementModal.gotIt": {
     "defaultMessage": "Capito!"
   },
@@ -1534,6 +1561,24 @@
   },
   "instructionsEditor.title": {
     "defaultMessage": "Editor delle istruzioni"
+  },
+  "interruptedRun.advice": {
+    "defaultMessage": "I progressi salvati sono disponibili. Verifica cosa è stato completato prima di continuare."
+  },
+  "interruptedRun.draft": {
+    "defaultMessage": "Prepara continuazione"
+  },
+  "interruptedRun.oom": {
+    "defaultMessage": "Il server ha esaurito la memoria."
+  },
+  "interruptedRun.prompt": {
+    "defaultMessage": "Controlla i progressi salvati e i file attuali. Continua solo il lavoro incompleto. Chiedi prima di ripetere azioni con effetti esterni."
+  },
+  "interruptedRun.restart": {
+    "defaultMessage": "Il server è stato riavviato."
+  },
+  "interruptedRun.unknown": {
+    "defaultMessage": "L’esecuzione si è interrotta inaspettatamente."
   },
   "jsonSchemaEditor.cancel": {
     "defaultMessage": "Annulla"
@@ -3803,6 +3848,9 @@
   "sessions.close": {
     "defaultMessage": "Chiudi"
   },
+  "sessions.delete.busy": {
+    "defaultMessage": "Ferma l’attività in corso prima di eliminare questa chat."
+  },
   "sessions.delete.message": {
     "defaultMessage": "Sei sicuro di voler eliminare la sessione \"{name}\"? Questa azione non può essere annullata."
   },
@@ -3889,6 +3937,9 @@
   },
   "sessions.toast.updated": {
     "defaultMessage": "Descrizione della sessione aggiornata correttamente"
+  },
+  "settings.agentLoop.operations.contextCompaction.capacity": {
+    "defaultMessage": "{count, number} token"
   },
   "settings.appearance.description": {
     "defaultMessage": "Configura l'aspetto di goose sul tuo sistema"
@@ -4262,12 +4313,6 @@
   "subRecipeModal.subtitle": {
     "defaultMessage": "Configura una sottoricetta che può essere richiamata come strumento durante l'esecuzione della ricetta"
   },
-  "subagentSessionNotice.loadLatestProgress": {
-    "defaultMessage": "Carica gli ultimi progressi"
-  },
-  "subagentSessionNotice.notice": {
-    "defaultMessage": "I progressi del subagente non vengono mostrati in tempo reale qui."
-  },
   "switchModelModal.backToModelList": {
     "defaultMessage": "Torna all'elenco dei modelli"
   },
@@ -4391,6 +4436,177 @@
   "switchModelModal.useOtherProvider": {
     "defaultMessage": "Usa un altro provider"
   },
+  "team.acceptance": {
+    "defaultMessage": "Criteri di accettazione"
+  },
+  "team.actionFailed": {
+    "defaultMessage": "Richiesta non riuscita. {error}"
+  },
+  "team.activity": {
+    "defaultMessage": "Attività"
+  },
+  "team.approval": {
+    "defaultMessage": "Richiesta di informazioni"
+  },
+  "team.assignment": {
+    "defaultMessage": "Incarico"
+  },
+  "team.assistant": {
+    "defaultMessage": "Risposta"
+  },
+  "team.attention": {
+    "defaultMessage": "Da verificare ({count})"
+  },
+  "team.background": {
+    "defaultMessage": "Sfondo"
+  },
+  "team.blocked": {
+    "defaultMessage": "Bloccato"
+  },
+  "team.cancel": {
+    "defaultMessage": "Ferma"
+  },
+  "team.cancelled": {
+    "defaultMessage": "Annullato"
+  },
+  "team.close": {
+    "defaultMessage": "Chiudi pannello agenti"
+  },
+  "team.completed": {
+    "defaultMessage": "Completato"
+  },
+  "team.confirm": {
+    "defaultMessage": "Fermare l’agente?"
+  },
+  "team.coordinator": {
+    "defaultMessage": "Coordinatore"
+  },
+  "team.created": {
+    "defaultMessage": "Creazione"
+  },
+  "team.dependsOn": {
+    "defaultMessage": "Dipende da"
+  },
+  "team.dock": {
+    "defaultMessage": "Ancora pannello agenti"
+  },
+  "team.done": {
+    "defaultMessage": "{done} di {total} completati"
+  },
+  "team.error": {
+    "defaultMessage": "Errore"
+  },
+  "team.execution": {
+    "defaultMessage": "Esecuzione"
+  },
+  "team.expand": {
+    "defaultMessage": "Espandi pannello agenti"
+  },
+  "team.external": {
+    "defaultMessage": "Esterna"
+  },
+  "team.failed": {
+    "defaultMessage": "Errore"
+  },
+  "team.files": {
+    "defaultMessage": "File assegnati"
+  },
+  "team.foreground": {
+    "defaultMessage": "Primo piano"
+  },
+  "team.instruction": {
+    "defaultMessage": "Guida questo agente…"
+  },
+  "team.interrupted": {
+    "defaultMessage": "Interrotto"
+  },
+  "team.keep": {
+    "defaultMessage": "Continua"
+  },
+  "team.latest": {
+    "defaultMessage": "Vai alla fine"
+  },
+  "team.loading": {
+    "defaultMessage": "Caricamento attività…"
+  },
+  "team.missing": {
+    "defaultMessage": "Questo agente non è disponibile."
+  },
+  "team.model": {
+    "defaultMessage": "Modello"
+  },
+  "team.noActivity": {
+    "defaultMessage": "Nessuna attività"
+  },
+  "team.note": {
+    "defaultMessage": "Nota condivisa"
+  },
+  "team.open": {
+    "defaultMessage": "Mostra attività dell’agente"
+  },
+  "team.output": {
+    "defaultMessage": "Output"
+  },
+  "team.parent": {
+    "defaultMessage": "Assegnato da"
+  },
+  "team.prompt": {
+    "defaultMessage": "Istruzioni"
+  },
+  "team.queued": {
+    "defaultMessage": "In coda"
+  },
+  "team.recent": {
+    "defaultMessage": "Attività recenti"
+  },
+  "team.reconnect": {
+    "defaultMessage": "Aggiornamenti sospesi"
+  },
+  "team.retry": {
+    "defaultMessage": "Riprova"
+  },
+  "team.role": {
+    "defaultMessage": "Ruolo"
+  },
+  "team.running": {
+    "defaultMessage": "In corso"
+  },
+  "team.runningCount": {
+    "defaultMessage": "{count} in corso"
+  },
+  "team.sent": {
+    "defaultMessage": "Indicazioni inviate"
+  },
+  "team.session": {
+    "defaultMessage": "ID sessione"
+  },
+  "team.steer": {
+    "defaultMessage": "Invia indicazioni"
+  },
+  "team.stopping": {
+    "defaultMessage": "Arresto richiesto"
+  },
+  "team.title": {
+    "defaultMessage": "Agenti"
+  },
+  "team.tokens": {
+    "defaultMessage": "{count, number} token"
+  },
+  "team.tool": {
+    "defaultMessage": "Chiamata allo strumento"
+  },
+  "team.toolCount": {
+    "defaultMessage": "Chiamate agli strumenti ({count, number})"
+  },
+  "team.toolResult": {
+    "defaultMessage": "Risultato dello strumento"
+  },
+  "team.updated": {
+    "defaultMessage": "Ultimo aggiornamento"
+  },
+  "team.waiting": {
+    "defaultMessage": "In attesa"
+  },
   "telemetryConsentPrompt.description": {
     "defaultMessage": "Vuoi condividere dati di utilizzo anonimi per aiutare a migliorare goose? Non raccogliamo mai le tue conversazioni, il tuo codice o i tuoi dati personali."
   },
@@ -4495,9 +4711,6 @@
   },
   "toolCallWithResponse.toolResultAlt": {
     "defaultMessage": "Risultato dello strumento"
-  },
-  "toolCallWithResponse.viewSubagentSession": {
-    "defaultMessage": "Visualizza la sessione del subagent"
   },
   "toolConfirmation.allowToolCallWithName": {
     "defaultMessage": "Consentire {toolName}?"
@@ -4740,7 +4953,7 @@
     "defaultMessage": "Limite di blocco"
   },
   "settings.agentLoop.operations.contextCompaction.description": {
-    "defaultMessage": "Riassume la cronologia della conversazione prima che la finestra di contesto si riempia."
+    "defaultMessage": "Riassume automaticamente i messaggi precedenti in base alla finestra di contesto di ciascun modello, lasciando spazio alla risposta."
   },
   "settings.agentLoop.operations.contextCompaction.title": {
     "defaultMessage": "Compattazione del contesto"
@@ -4783,12 +4996,6 @@
   },
   "settings.agentLoop.operations.stopHooks.title": {
     "defaultMessage": "Hook di arresto"
-  },
-  "settings.agentLoop.operations.threshold.label": {
-    "defaultMessage": "Soglia %"
-  },
-  "settings.agentLoop.operations.tokenLimit.label": {
-    "defaultMessage": "Limite di token"
   },
   "settings.agentLoop.operations.toolPairCompaction.description": {
     "defaultMessage": "Riassume le richieste e le risposte meno recenti degli strumenti per risparmiare contesto. La soglia è automatica se il campo è vuoto."

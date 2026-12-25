@@ -106,6 +106,12 @@ export type ActionRequired = {
   data: ActionRequiredData;
 };
 
+export type AgentQuestion = {
+  options: string[];
+  rationale?: string;
+  workerId?: string;
+};
+
 export type ActionRequiredData =
   | {
       actionType: 'toolConfirmation';
@@ -121,6 +127,12 @@ export type ActionRequiredData =
       message: string;
       requested_schema: unknown;
       requester?: string;
+      question?: AgentQuestion;
+      expiresAt?: number;
+      isSubmitted?: boolean;
+      isCancelled?: boolean;
+      isDeclined?: boolean;
+      answer?: string;
     }
   | {
       action?: string;

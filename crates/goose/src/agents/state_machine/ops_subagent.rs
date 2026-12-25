@@ -1,13 +1,13 @@
 use async_trait::async_trait;
 use futures::future;
 use futures::stream::{self, BoxStream, StreamExt};
-use oi_kit_agent::final_output::FinalOutputTool;
 use oi_kit_agent::subagent::{SubagentOutcome, SubagentRunner, SubagentUpdate};
 use rmcp::model::Role;
 use tokio_util::sync::CancellationToken;
 
+use crate::agents::orchestration::can_delegate;
 use crate::agents::state_machine::Emitter;
-use crate::agents::subagent_handler::ForegroundSubagentRunner;
+use crate::agents::subagent_handler::{worker_output, ForegroundSubagentRunner};
 use crate::conversation::message::{Message, MessageContent, SystemNotificationType};
 use crate::session::{Session, SessionType};
 use crate::utils::safe_truncate;
@@ -90,7 +90,7 @@ fn delegated_subagent_ids(content: &[MessageContent]) -> impl Iterator<Item = &s
     })
 }
 
-fn readable_output(output: &str) -> String {
+pub(crate) fn readable_output(output: &str) -> String {
     match serde_json::from_str::<serde_json::Value>(output) {
         Ok(serde_json::Value::Object(fields)) if fields.len() == 1 => fields
             .get("summary")
@@ -107,7 +107,7 @@ impl SubagentRunner<Session> for ForegroundSubagentRunner {
         parent_session: &Session,
         message: &Message,
     ) -> Vec<String> {
-        if parent_session.session_type == SessionType::SubAgent {
+        if !can_delegate(parent_session) {
             return Vec::new();
         }
         delegated_subagent_ids(&message.content)
@@ -121,7 +121,7 @@ impl SubagentRunner<Session> for ForegroundSubagentRunner {
         subagent_session_id: &str,
         cancel: CancellationToken,
     ) -> BoxStream<'static, SubagentUpdate> {
-        let subagent = match self.load(subagent_session_id).await {
+        let mut subagent = match self.load(subagent_session_id).await {
             Ok(subagent) => subagent,
             Err(error) => return ended(SubagentOutcome::Failed(error.to_string())),
         };
@@ -132,11 +132,7 @@ impl SubagentRunner<Session> for ForegroundSubagentRunner {
                 "it does not belong to this session".to_string(),
             ));
         }
-        if let Some(output) = subagent
-            .conversation
-            .as_ref()
-            .and_then(FinalOutputTool::latest_turn_output)
-        {
+        if let Some(output) = worker_output(&subagent) {
             return ended(SubagentOutcome::Completed(output));
         }
         let notice = if is_resume(&subagent) {
@@ -149,6 +145,8 @@ impl SubagentRunner<Session> for ForegroundSubagentRunner {
             start_notice(subagent_session_id, task)
         };
         let notice = SubagentUpdate::ToParent(inline_notice(notice));
+        // The state machine loads the saved transcript when the turn starts.
+        subagent.conversation = None;
         Box::pin(stream::once(future::ready(notice)).chain(self.spawn(subagent, cancel)))
     }
 
@@ -178,11 +176,13 @@ mod tests {
     use tokio::sync::mpsc;
 
     use super::*;
+    use crate::agents::orchestration::Task;
     use crate::agents::state_machine::{
         ConversationEffect, GooseEffect, Operation, OperationResult, RunStatus,
     };
     use crate::config::GooseMode;
     use crate::conversation::Conversation;
+    use crate::session::extension_data::ExtensionState;
     use crate::session::SessionManager;
     use oi_kit_agent::final_output::{FINAL_OUTPUT_SUCCESS_MESSAGE, FINAL_OUTPUT_TOOL_NAME};
     use oi_kit_agent::machine::EffectHandler;
@@ -361,6 +361,22 @@ mod tests {
             .requested_subagent_session_ids(&parent, &Message::user().with_text("delegate"))
             .is_empty());
         parent.session_type = SessionType::SubAgent;
+        assert!(runner
+            .requested_subagent_session_ids(&parent, &mixed)
+            .is_empty());
+        let _guard = env_lock::lock_env([("GOOSE_MAX_AGENT_DEPTH", Some("2"))]);
+        let mut coordinator = Task {
+            role: "coordinator".into(),
+            depth: 1,
+            ..Default::default()
+        };
+        coordinator.to_extension_data(&mut parent.extension_data)?;
+        assert_eq!(
+            runner.requested_subagent_session_ids(&parent, &mixed),
+            ["first"]
+        );
+        coordinator.depth = 2;
+        coordinator.to_extension_data(&mut parent.extension_data)?;
         assert!(runner
             .requested_subagent_session_ids(&parent, &mixed)
             .is_empty());

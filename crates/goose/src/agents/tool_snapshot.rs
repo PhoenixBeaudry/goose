@@ -661,7 +661,7 @@ impl PlatformTools {
         let emitter = request
             .notification_emitter
             .unwrap_or_else(|| ToolCallNotificationEmitter::new(sender));
-        let context = ToolCallContext::new(
+        let mut context = ToolCallContext::new(
             self.session_id.clone(),
             self.working_dir.clone(),
             request.tool_call_id,
@@ -671,6 +671,11 @@ impl PlatformTools {
         .with_services(services)
         .with_notification_emitter(emitter);
         let server_name = item.server_name.clone();
+        let actions = (server_name == "ask_user").then(|| {
+            let (tx, rx) = tokio::sync::mpsc::channel(1);
+            context.actions = Some(tx);
+            tokio_stream::wrappers::ReceiverStream::new(rx)
+        });
         ToolCallResult {
             result: Box::new(
                 async move {
@@ -694,7 +699,7 @@ impl PlatformTools {
             notification_stream: Some(Box::new(tokio_stream::wrappers::ReceiverStream::new(
                 receiver,
             ))),
-            action_required_stream: None,
+            action_required_stream: actions.map(|stream| Box::new(stream) as _),
         }
     }
 
@@ -712,7 +717,11 @@ impl PlatformTools {
             .filter_map(|(request, was_prompted)| {
                 let call = request.tool_call.as_ref().ok()?;
                 let item = catalog.iter().find(|item| item.tool.name == call.name)?;
-                let result = if was_prompted && self.is_builtin_write(item) {
+                let result = if let Err(error) = services.check_worker_call(session, call) {
+                    ToolCallResult::from(Ok(CallToolResult::error(vec![ContentBlock::text(
+                        error.to_string(),
+                    )])))
+                } else if was_prompted && self.is_builtin_write(item) {
                     snapshot.call_approved_write(&request.id, call, services)
                 } else {
                     self.call(

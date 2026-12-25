@@ -1307,6 +1307,12 @@ const createChat = async (
   mainWindowState.manage(mainWindow);
 
   mainWindow.webContents.session.setSpellCheckerLanguages(['en-US', 'en-GB']);
+  mainWindow.webContents.on('render-process-gone', (_event, { reason, exitCode }) => {
+    if (reason !== 'clean-exit') {
+      log.error(`Chat renderer exited (${reason}, code ${exitCode})`);
+    }
+  });
+
   mainWindow.webContents.on('context-menu', (_event, params) => {
     const menu = new Menu();
     const hasSpellingSuggestions = params.dictionarySuggestions.length > 0 || params.misspelledWord;

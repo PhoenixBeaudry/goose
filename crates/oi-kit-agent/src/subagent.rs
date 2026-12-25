@@ -43,6 +43,17 @@ pub trait SubagentRunner<S>: MaybeSend + MaybeSync {
     /// conversation and decides which still need to run.
     fn requested_subagent_session_ids(&self, parent_session: &S, message: &Message) -> Vec<String>;
 
+    /// Opt in to running further parent steps while independent workers are
+    /// busy. A runner that opts in must drive its workers outside this stream.
+    fn can_advance_parent(
+        &self,
+        _session: &S,
+        _conversation: &Conversation,
+        _pending: &[String],
+    ) -> bool {
+        false
+    }
+
     async fn start(
         &self,
         parent_session: &S,
@@ -278,7 +289,19 @@ where
                 .push(tracked_updates(subagent_session_id.clone(), updates));
         }
 
-        while let Some((subagent_session_id, update)) = running.subagent_runs.next().await {
+        let advance = self
+            .runner
+            .can_advance_parent(session, conversation, &pending);
+        loop {
+            let next = running.subagent_runs.next();
+            let update = if advance {
+                next.now_or_never().flatten()
+            } else {
+                next.await
+            };
+            let Some((subagent_session_id, update)) = update else {
+                break;
+            };
             let outcome = match update {
                 SubagentUpdate::ToParent(message) => {
                     emit.message(message);

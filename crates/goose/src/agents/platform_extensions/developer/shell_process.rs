@@ -35,7 +35,16 @@ impl ShellProcess {
         self.tree.terminate()?;
         self.armed = false;
         self.tree.disarm()?;
-        self.child.wait().await?;
+        // Even SIGKILL cannot wake a process stuck in an uninterruptible
+        // kernel wait. Tokio can reap it later without holding a worker slot.
+        tokio::time::timeout(std::time::Duration::from_secs(2), self.child.wait())
+            .await
+            .map_err(|_| {
+                io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "Shell did not exit after its process tree was terminated",
+                )
+            })??;
         Ok(())
     }
 }

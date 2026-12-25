@@ -3,6 +3,9 @@
 This map follows [upstream `250d77def`](https://github.com/aaif-goose/goose/commit/250d77def390b48065d22aa8841e1404361b69d8).
 Keep `main` aligned with upstream. Use `fork/harness` as the starting point for local changes.
 
+For this fork, see [Running a team and recovering remote work](ORCHESTRATION.md).
+It covers the new desktop monitor, delegation controls, model routing and automatic compaction.
+
 **Start in [`crates/goose`](crates/goose/src/agents/) for behavior shared by the CLI and desktop.**
 Goose chooses the operations, builds the prompt, enforces permissions and saves sessions.
 [`oi-kit-agent`](crates/oi-kit-agent/src/) supplies the reusable execution engine.
@@ -70,8 +73,8 @@ and the [delegated-agent tests](crates/goose/src/agents/state_machine/tests/acp_
 | Tool access and approvals | Try `GOOSE_MODE=approve` for an interactive session. For a fresh CLI session, `--no-profile` skips configured extensions. Add selected ones with `--with-builtin` or `--with-extension`. | [Inspection](crates/goose/src/tool_inspection.rs) · [Permission decisions](crates/goose/src/permission/permission_inspector.rs) · [Confirmation handling](crates/goose/src/agents/state_machine/tool_confirmation.rs) |
 | Shell, editing or a new tool | Attach an external Model Context Protocol (MCP) server for a new capability. Developer shell and editing are in-process platform tools. | [Developer tools](crates/goose/src/agents/platform_extensions/developer/) · [Platform registry](crates/goose/src/agents/platform_extensions/mod.rs) · [Bundled MCP servers](crates/goose-mcp/src/lib.rs) |
 | Model and provider | Try `GOOSE_PROVIDER` and `GOOSE_MODEL`, then a [custom provider JSON file](crates/goose/src/config/declarative_providers.rs) under `config/custom_providers/` for a compatible API. | [Provider trait](crates/oi-kit-provider-types/src/base.rs) · [Provider registry](crates/goose/src/providers/init.rs) |
-| Parallel tasks | `GOOSE_MAX_CONCURRENT_SUBAGENTS` defaults to 5 for foreground subagents. Each has its own session. Concurrent MCP tool calls have separate scheduling. | [Delegate](crates/goose/src/agents/platform_extensions/summon.rs) · [Subagent setup](crates/goose/src/agents/subagent_handler.rs) · [Tool batching](crates/oi-kit-agent/src/mcp/batch.rs) |
-| Context budget, retries and stopping | Try `GOOSE_AUTO_COMPACT_THRESHOLD` and `GOOSE_AUTO_COMPACT_TOKEN_LIMIT`. Providers that manage their own context skip Goose's main compaction operation. | [Operation order](crates/goose/src/agents/state_machine_builder.rs) · [Context management](crates/goose/src/context_mgmt/mod.rs) · [Retry](crates/goose/src/agents/state_machine/ops_retry.rs) |
+| Parallel tasks | `GOOSE_MAX_CONCURRENT_SUBAGENTS` defaults to 5 workers across a runtime. See the [team scheduler](crates/goose/src/agents/orchestration/runner.rs). Each has its own session. Concurrent MCP tool calls have separate scheduling. | [Delegate](crates/goose/src/agents/platform_extensions/summon.rs) · [Subagent setup](crates/goose/src/agents/subagent_handler.rs) · [Tool batching](crates/oi-kit-agent/src/mcp/batch.rs) |
+| Context budget, retries and stopping | Automatic compaction follows the active model window and reply reserve. Environment overrides are optional. Providers that manage their own context skip Goose's main compaction operation. | [Operation order](crates/goose/src/agents/state_machine_builder.rs) · [Context management](crates/goose/src/context_mgmt/mod.rs) · [Retry](crates/goose/src/agents/state_machine/ops_retry.rs) |
 | Desktop interactions | Start with the [chat hook](ui/desktop/src/hooks/useChatSession.ts) or [permission requests](ui/desktop/src/acp/permissionRequests.ts). For wire changes edit the Rust types and run `just generate-acp-types`. | [ACP types](crates/goose-acp-types/src/) · [Server dispatch](crates/goose/src/acp/server/custom_dispatch.rs) · [Typed client](ui/goose-acp-client/) |
 
 ## Try a change without affecting normal sessions

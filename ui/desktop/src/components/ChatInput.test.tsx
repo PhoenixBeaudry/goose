@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IntlTestWrapper } from '../i18n/test-utils';
 import { toastError } from '../toasts';
 import { ChatState } from '../types/chatState';
+import type { InterruptedRun } from '../types/session';
 import { compressImageDataUrl } from '../utils/conversionUtils';
 import ChatInput from './ChatInput';
 import { TooltipProvider } from './ui/Tooltip';
@@ -37,13 +38,14 @@ function renderComposer(externalBackend = false, hasActiveRun = false) {
   const handleSubmit = vi.fn();
   const draftRef = { current: 'Compare these files' };
   const user = userEvent.setup();
-  const composer = (active: boolean) => (
+  const composer = (active: boolean, interruptedRun?: InterruptedRun) => (
     <IntlTestWrapper>
       <TooltipProvider>
         <ChatInput
           sessionId={null}
           chatState={ChatState.Idle}
           hasActiveRun={active}
+          interruptedRun={interruptedRun}
           handleSubmit={handleSubmit}
           draftRef={draftRef}
           setView={vi.fn()}
@@ -55,7 +57,13 @@ function renderComposer(externalBackend = false, hasActiveRun = false) {
   );
   const { container, rerender } = render(composer(hasActiveRun));
   const picker = container.querySelector<HTMLInputElement>('input[type="file"]')!;
-  return { user, picker, handleSubmit, draftRef, finishRun: () => rerender(composer(false)) };
+  return {
+    user,
+    picker,
+    handleSubmit,
+    draftRef,
+    finishRun: (run?: InterruptedRun) => rerender(composer(false, run)),
+  };
 }
 
 describe('ChatInput attachment picker', () => {
@@ -73,6 +81,58 @@ describe('ChatInput attachment picker', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it('explains a confirmed remote memory failure and prepares a reviewable draft without resubmitting', async () => {
+    const handleSubmit = vi.fn();
+    const user = userEvent.setup();
+    vi.stubGlobal('appConfig', {
+      get: (key: string) =>
+        key === 'GOOSE_EXTERNAL_BACKEND_URL'
+          ? 'https://user:secret@worker.local:4000/path?token=private'
+          : undefined,
+    });
+    render(
+      <IntlTestWrapper>
+        <TooltipProvider>
+          <ChatInput
+            sessionId="remote"
+            chatState={ChatState.Idle}
+            hasActiveRun={false}
+            handleSubmit={handleSubmit}
+            setView={vi.fn()}
+            workingDir="/tmp"
+            onWorkingDirChange={vi.fn()}
+            interruptedRun={{ reason: 'out_of_memory', runId: 'run', startedAt: 123 }}
+          />
+        </TooltipProvider>
+      </IntlTestWrapper>
+    );
+    const warning = screen.getByRole('alert');
+    expect(warning).toHaveTextContent('The server ran out of memory.');
+    expect(warning).toHaveTextContent('worker.local');
+    expect(warning).not.toHaveTextContent(/secret|private/);
+    await user.click(screen.getByRole('button', { name: 'Draft continuation' }));
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toContain(
+      'Continue only unfinished work'
+    );
+    expect(screen.queryByRole('button', { name: 'Draft continuation' })).not.toBeInTheDocument();
+    expect(handleSubmit).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(handleSubmit).toHaveBeenCalledOnce();
+  });
+
+  it('pauses queued work on a server restart and preserves drafts without inferring OOM', async () => {
+    const { user, handleSubmit, finishRun } = renderComposer(true, true);
+    await user.click(screen.getByRole('textbox'));
+    await user.keyboard('{Enter}');
+    await user.type(screen.getByRole('textbox'), 'Do not overwrite this draft');
+    finishRun({ runId: 'remote', startedAt: 123, reason: 'server_restarted' });
+    expect(screen.getByRole('alert')).toHaveTextContent('The server restarted.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('memory');
+    expect(screen.getByRole('textbox')).toHaveValue('Do not overwrite this draft');
+    expect(screen.queryByRole('button', { name: 'Draft continuation' })).not.toBeInTheDocument();
+    expect(handleSubmit).not.toHaveBeenCalled();
+  });
 
   it('adds every file in a mixed selection and preserves the draft', async () => {
     const { user, picker, handleSubmit, draftRef } = renderComposer();

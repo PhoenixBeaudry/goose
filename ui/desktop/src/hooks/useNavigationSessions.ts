@@ -82,6 +82,20 @@ export function useNavigationSessions() {
     }
   }, [currentSessionId]);
 
+  useEffect(() => {
+    if (!chatContext?.chat.sessionId) return;
+    const clearDeletedChat = (event: Event) => {
+      if (
+        (event as CustomEvent<{ sessionId: string }>).detail.sessionId ===
+        chatContext.chat.sessionId
+      ) {
+        chatContext.resetChat();
+      }
+    };
+    window.addEventListener(AppEvents.SESSION_DELETED, clearDeletedChat);
+    return () => window.removeEventListener(AppEvents.SESSION_DELETED, clearDeletedChat);
+  }, [chatContext]);
+
   const fetchSessions = useCallback(async () => {
     const fetchId = ++latestFetchIdRef.current;
     setIsLoadingSessions(true);
@@ -163,6 +177,8 @@ export function useNavigationSessions() {
     const handleSessionDeleted = (event: Event) => {
       const { sessionId } = (event as CustomEvent<{ sessionId: string }>).detail;
       statusRefreshVersionRef.current++;
+      latestFetchIdRef.current++;
+      setIsLoadingSessions(false);
 
       setRecentSessions((prev) => prev.filter((session) => session.id !== sessionId));
 

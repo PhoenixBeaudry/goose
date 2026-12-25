@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { useConfig } from '../ConfigContext';
+import { useModelAndProvider } from '../ModelAndProviderContext';
+import { useModelContextLimit } from '../../hooks/useModelContextLimit';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
@@ -70,7 +72,12 @@ const i18n = defineMessages({
   },
   contextCompactionDescription: {
     id: 'settings.agentLoop.operations.contextCompaction.description',
-    defaultMessage: 'Summarizes conversation history before the context window fills.',
+    defaultMessage:
+      'Automatically summarizes earlier messages based on each model’s context window, leaving room for a reply.',
+  },
+  contextLimit: {
+    id: 'settings.agentLoop.operations.contextCompaction.capacity',
+    defaultMessage: '{count, number} tokens',
   },
   toolPairCompactionTitle: {
     id: 'settings.agentLoop.operations.toolPairCompaction.title',
@@ -101,14 +108,6 @@ const i18n = defineMessages({
     id: 'settings.agentLoop.operations.turns.label',
     defaultMessage: 'Turns',
   },
-  thresholdLabel: {
-    id: 'settings.agentLoop.operations.threshold.label',
-    defaultMessage: 'Threshold %',
-  },
-  tokenLimitLabel: {
-    id: 'settings.agentLoop.operations.tokenLimit.label',
-    defaultMessage: 'Token limit',
-  },
   cutoffLabel: {
     id: 'settings.agentLoop.operations.cutoff.label',
     defaultMessage: 'Cutoff',
@@ -132,20 +131,12 @@ const i18n = defineMessages({
 });
 
 type NumberSetting =
-  | 'maxTurns'
-  | 'compactionThreshold'
-  | 'compactionTokenLimit'
-  | 'toolCallCutoff'
-  | 'retryTimeout'
-  | 'failureTimeout'
-  | 'stopHookBlockCap';
+  'maxTurns' | 'toolCallCutoff' | 'retryTimeout' | 'failureTimeout' | 'stopHookBlockCap';
 
 type NumberSettings = Record<NumberSetting, string>;
 
 const defaultNumberSettings: NumberSettings = {
   maxTurns: '1000',
-  compactionThreshold: '80',
-  compactionTokenLimit: '225000',
   toolCallCutoff: '',
   retryTimeout: '300',
   failureTimeout: '600',
@@ -236,6 +227,8 @@ function NumberInput({
 export default function AgentLoopSettings() {
   const intl = useIntl();
   const { read, remove, upsert } = useConfig();
+  const { currentModel, currentProvider } = useModelAndProvider();
+  const contextLimit = useModelContextLimit(currentProvider, currentModel);
   const [slashCommandsEnabled, setSlashCommandsEnabled] = useState(true);
   const [autoEffortEnabled, setAutoEffortEnabled] = useState(false);
   const [typesafeApiKey, setTypesafeApiKey] = useState('');
@@ -248,8 +241,6 @@ export default function AgentLoopSettings() {
 
     Promise.all([
       read('GOOSE_MAX_TURNS', false),
-      read('GOOSE_AUTO_COMPACT_THRESHOLD', false),
-      read('GOOSE_AUTO_COMPACT_TOKEN_LIMIT', false),
       read('GOOSE_SLASH_COMMANDS_ENABLED', false),
       read('GOOSE_TOOL_PAIR_SUMMARIZATION', false),
       read('GOOSE_TOOL_CALL_CUTOFF', false),
@@ -261,8 +252,6 @@ export default function AgentLoopSettings() {
     ]).then(
       ([
         maxTurns,
-        compactionThreshold,
-        compactionTokenLimit,
         slashCommands,
         toolPairCompaction,
         toolCallCutoff,
@@ -282,10 +271,6 @@ export default function AgentLoopSettings() {
         );
         setNumbers({
           maxTurns: String(readNumber(maxTurns, 1000)),
-          compactionThreshold: String(
-            Number((readNumber(compactionThreshold, 0.8) * 100).toFixed(2))
-          ),
-          compactionTokenLimit: String(readNumber(compactionTokenLimit, 225000)),
           toolCallCutoff:
             typeof toolCallCutoff === 'number' && Number.isFinite(toolCallCutoff)
               ? String(toolCallCutoff)
@@ -310,15 +295,13 @@ export default function AgentLoopSettings() {
     setting: NumberSetting,
     configKey: string,
     min: number,
-    max: number,
-    serialize: (value: number) => number = (value) => value,
-    integer = true
+    max: number
   ) => {
     const parsed = Number(numbers[setting]);
     const clamped = Math.min(max, Math.max(min, Number.isFinite(parsed) ? parsed : min));
-    const value = integer ? Math.round(clamped) : clamped;
+    const value = Math.round(clamped);
     setNumber(setting, String(value));
-    await upsert(configKey, serialize(value), false);
+    await upsert(configKey, value, false);
   };
 
   const handleToolPairCompactionToggle = async (checked: boolean) => {
@@ -439,42 +422,14 @@ export default function AgentLoopSettings() {
             title={intl.formatMessage(i18n.contextCompactionTitle)}
             description={intl.formatMessage(i18n.contextCompactionDescription)}
           >
-            <div className="flex flex-wrap items-center gap-4">
-              <NumberInput
-                label={intl.formatMessage(i18n.thresholdLabel)}
-                value={numbers.compactionThreshold}
-                min={1}
-                max={99}
-                step={0.1}
-                onChange={(value) => setNumber('compactionThreshold', value)}
-                onBlur={() =>
-                  saveNumber(
-                    'compactionThreshold',
-                    'GOOSE_AUTO_COMPACT_THRESHOLD',
-                    1,
-                    99,
-                    (value) => value / 100,
-                    false
-                  )
-                }
-              />
-              <NumberInput
-                label={intl.formatMessage(i18n.tokenLimitLabel)}
-                value={numbers.compactionTokenLimit}
-                min={1000}
-                max={10000000}
-                step={1000}
-                onChange={(value) => setNumber('compactionTokenLimit', value)}
-                onBlur={() =>
-                  saveNumber(
-                    'compactionTokenLimit',
-                    'GOOSE_AUTO_COMPACT_TOKEN_LIMIT',
-                    1000,
-                    10000000
-                  )
-                }
-              />
-            </div>
+            {contextLimit && (
+              <div className="flex min-w-0 items-center gap-2 rounded-md bg-background-secondary px-2.5 py-1.5 text-xs text-text-secondary">
+                <span className="truncate">{currentModel}</span>
+                <span className="shrink-0 tabular-nums">
+                  {intl.formatMessage(i18n.contextLimit, { count: contextLimit })}
+                </span>
+              </div>
+            )}
           </OperationRow>
 
           <OperationRow

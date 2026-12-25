@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import type { ActionRequired } from '../types/message';
 import { defineMessages, useIntl } from '../i18n';
 import { Button } from './ui/button';
+import { AgentQuestionCard, questionLabels } from './AgentQuestionCard';
 import JsonSchemaForm from './ui/JsonSchemaForm';
 import type { JsonSchema } from './ui/JsonSchemaForm';
 
@@ -73,8 +74,14 @@ export default function ElicitationRequest({
   const [submitted, setSubmitted] = useState(isClicked);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | undefined>();
-  const [timeRemaining, setTimeRemaining] = useState(ELICITATION_TIMEOUT_SECONDS);
-  const startTimeRef = useRef(Date.now());
+  const data =
+    actionRequiredContent.data.actionType === 'elicitation'
+      ? actionRequiredContent.data
+      : undefined;
+  const deadline = useRef(data?.expiresAt ?? Date.now() + ELICITATION_TIMEOUT_SECONDS * 1000);
+  const [timeRemaining, setTimeRemaining] = useState(() =>
+    Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000))
+  );
 
   useEffect(() => {
     if (isClicked) {
@@ -84,11 +91,10 @@ export default function ElicitationRequest({
   }, [isClicked]);
 
   useEffect(() => {
-    if (submitted || isCancelledMessage || isClicked) return;
+    if (submitted || isCancelledMessage || isClicked || data?.isDeclined) return;
 
     const interval = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - startTimeRef.current) / 1000);
-      const remaining = Math.max(0, ELICITATION_TIMEOUT_SECONDS - elapsed);
+      const remaining = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000));
       setTimeRemaining(remaining);
 
       if (remaining === 0) {
@@ -97,13 +103,13 @@ export default function ElicitationRequest({
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [submitted, isCancelledMessage, isClicked]);
+  }, [submitted, isCancelledMessage, isClicked, data?.isDeclined]);
 
-  if (actionRequiredContent.data.actionType !== 'elicitation') {
+  if (!data) {
     return null;
   }
 
-  const { id: elicitationId, message, requested_schema, requester } = actionRequiredContent.data;
+  const { id: elicitationId, message, requested_schema, requester } = data;
   const requesterLabel = (
     <p className="text-sm font-medium text-text-primary">
       {intl.formatMessage(i18n.requestedBy, {
@@ -116,12 +122,14 @@ export default function ElicitationRequest({
   const hasSchemaFields = Boolean(schema.properties && Object.keys(schema.properties).length > 0);
 
   const submitResponse = async (formData: Record<string, unknown>) => {
-    setSubmitted(true);
+    if (!data.question) setSubmitted(true);
     setIsSubmitting(true);
     setSubmitError(undefined);
     try {
       const didSubmit = await onSubmit(elicitationId, formData);
-      if (!didSubmit) {
+      if (didSubmit) {
+        setSubmitted(true);
+      } else {
         setSubmitted(false);
         setSubmitError(intl.formatMessage(i18n.submitError));
       }
@@ -141,6 +149,32 @@ export default function ElicitationRequest({
   const handleAccept = () => {
     void submitResponse({});
   };
+
+  if (data.question) {
+    const remaining = formatTime(timeRemaining);
+    const ended = data.isDeclined
+      ? questionLabels.skipped
+      : submitted || data.isSubmitted
+        ? questionLabels.answered
+        : timeRemaining === 0
+          ? i18n.expired
+          : isCancelledMessage
+            ? i18n.cancelled
+            : undefined;
+    return (
+      <AgentQuestionCard
+        data={data}
+        question={data.question}
+        requester={requester ?? intl.formatMessage(questionLabels.external)}
+        remaining={remaining}
+        countdown={intl.formatMessage(i18n.waitingForResponse, { timeRemaining: remaining })}
+        ended={ended && intl.formatMessage(ended)}
+        disabled={isSubmitting}
+        error={submitError}
+        submit={handleSubmit}
+      />
+    );
+  }
 
   if (isCancelledMessage) {
     return (

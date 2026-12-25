@@ -126,6 +126,22 @@ impl AcpConnection {
         self.on_set_session_system_prompt(req).await
     }
 
+    #[custom_method(GetAgentTeamRequest)]
+    async fn dispatch_get_agent_team(
+        &self,
+        req: GetAgentTeamRequest,
+    ) -> Result<GetAgentTeamResponse, agent_client_protocol::Error> {
+        self.on_get_agent_team(req).await
+    }
+
+    #[custom_method(ControlAgentRequest)]
+    async fn dispatch_control_agent(
+        &self,
+        req: ControlAgentRequest,
+    ) -> Result<EmptyResponse, agent_client_protocol::Error> {
+        self.on_control_agent(req).await
+    }
+
     #[custom_method(SteerSessionRequest)]
     async fn dispatch_steer_session(
         &self,

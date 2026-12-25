@@ -137,7 +137,8 @@ impl OpenRouterProvider {
                     context_length: model
                         .get("context_length")
                         .and_then(|v| v.as_u64())
-                        .map(|limit| limit as usize),
+                        .and_then(|limit| usize::try_from(limit).ok())
+                        .filter(|limit| *limit > 0),
                     supports_tools: model
                         .get("supported_parameters")
                         .and_then(|v| v.as_array())
@@ -536,20 +537,30 @@ impl Provider for OpenRouterProvider {
             .resolve(model, override_limit, || async {
                 let canonical = maybe_get_canonical_model_with_variant_fallback(&self.name, model);
                 let base = strip_openrouter_variant(model);
-                // Exact catalog rows outrank live exact IDs; base fallbacks come after both.
-                if let Some((canonical, false)) = &canonical {
-                    return Ok(Some(canonical.limit.context));
-                }
-                let models = self.get_or_fetch_models().await?;
-                Ok(models
-                    .iter()
-                    .find(|info| info.id == model)
-                    .and_then(|info| info.context_length)
-                    .or_else(|| canonical.map(|(canonical, _)| canonical.limit.context))
+                let models = match self.get_or_fetch_models().await {
+                    Ok(models) => models,
+                    Err(error) => {
+                        return canonical
+                            .map(|(model, _)| Some(model.limit.context))
+                            .ok_or(error)
+                    }
+                };
+                let reported = |id: &str| {
+                    models
+                        .iter()
+                        .find(|info| info.id == id)
+                        .and_then(|info| info.context_length)
+                };
+                // Preserve a variant's own window before falling back to its base.
+                Ok(reported(model)
                     .or_else(|| {
-                        base.and_then(|base| models.iter().find(|info| info.id == base))
-                            .and_then(|info| info.context_length)
-                    }))
+                        canonical
+                            .as_ref()
+                            .filter(|(_, fallback)| !fallback)
+                            .map(|(model, _)| model.limit.context)
+                    })
+                    .or_else(|| base.and_then(reported))
+                    .or_else(|| canonical.map(|(model, _)| model.limit.context)))
             })
             .await
     }
@@ -909,13 +920,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn context_limit_prefers_catalog_base_when_live_variant_is_missing() {
+    async fn context_limit_prefers_live_base_when_variant_is_missing() {
         let model = "deepseek/deepseek-v4-flash";
-        let catalog_limit =
-            crate::canonical::maybe_get_canonical_model(OPENROUTER_PROVIDER_NAME, model)
-                .unwrap()
-                .limit
-                .context;
         let response = wiremock::ResponseTemplate::new(200).set_body_json(json!({
             "data": [{ "id": model, "context_length": 64_000 }]
         }));
@@ -926,26 +932,47 @@ mod tests {
             provider
                 .get_context_limit(&format!("{model}:nitro"), None)
                 .await,
-            catalog_limit
+            64_000
         );
     }
 
     #[tokio::test]
-    async fn context_limit_keeps_override_and_catalog_precedence_without_fetching() {
+    async fn context_limit_keeps_override_without_fetching() {
         let server = models_server(models_response(), 0).await;
+        let provider = provider_for(&server);
+        assert_eq!(
+            provider
+                .get_context_limit(MODEL_IN_CATALOG, Some(64_000))
+                .await,
+            64_000
+        );
+    }
+
+    #[tokio::test]
+    async fn context_limit_prefers_reported_window_to_catalog() {
+        let server = models_server(models_response(), 1).await;
+        let provider = provider_for(&server);
+        assert_eq!(
+            provider.get_context_limit(MODEL_IN_CATALOG, None).await,
+            4_096
+        );
+    }
+
+    #[test_case::test_case(wiremock::ResponseTemplate::new(500) ; "offline")]
+    #[test_case::test_case(wiremock::ResponseTemplate::new(200).set_body_json(json!({
+        "data":[{"id":MODEL_IN_CATALOG, "context_length":0}]
+    })) ; "zero window")]
+    #[tokio::test]
+    async fn context_limit_falls_back_to_catalog_when_report_unavailable(
+        response: wiremock::ResponseTemplate,
+    ) {
+        let server = models_server(response, 1).await;
         let provider = provider_for(&server);
         let catalog_limit =
             crate::canonical::maybe_get_canonical_model(OPENROUTER_PROVIDER_NAME, MODEL_IN_CATALOG)
                 .unwrap()
                 .limit
                 .context;
-
-        assert_eq!(
-            provider
-                .get_context_limit(MODEL_NOT_IN_CATALOG, Some(64_000))
-                .await,
-            64_000
-        );
         assert_eq!(
             provider.get_context_limit(MODEL_IN_CATALOG, None).await,
             catalog_limit

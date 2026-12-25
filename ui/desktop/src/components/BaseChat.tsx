@@ -8,7 +8,7 @@ import MessageList from './MessageList';
 import { MainPanelLayout } from './Layout/MainPanelLayout';
 import ChatInput from './ChatInput';
 import { ChatInputCard } from './ChatInputCard';
-import { SubagentSessionNotice } from './SubagentSessionNotice';
+import { TeamSummary, TeamWorkspace } from './team/TeamWorkspace';
 import { Button } from './ui/button';
 import { ScrollArea, ScrollAreaHandle } from './ui/scroll-area';
 import { useFileDrop } from '../hooks/useFileDrop';
@@ -25,6 +25,7 @@ import type { Recipe } from '../recipe';
 import RecipeActivities from './recipes/RecipeActivities';
 import {
   getTextAndImageContent,
+  getElicitationContent,
   type ImageData,
   type Message,
   type UserInput,
@@ -153,7 +154,6 @@ export default function BaseChat({
     submitElicitationResponse,
     stopStreaming,
     retrySessionLoad,
-    refreshSession,
     sessionLoadError,
     tokenState,
     notifications: toolCallNotifications,
@@ -248,7 +248,8 @@ export default function BaseChat({
   // (goose://new-session?prompt=...). Once the conversation has messages, later flows
   // such as forks or resumes should auto-submit normally.
   const suppressInitialAutoSubmit = noAutoSubmit && messages.length === 0;
-  const canAutoSubmit = !acpRecovering && !suppressInitialAutoSubmit;
+  const canAutoSubmit =
+    !acpRecovering && !suppressInitialAutoSubmit && !isSubagentSession && !session?.interrupted_run;
 
   useAutoSubmit({
     sessionId,
@@ -365,7 +366,7 @@ export default function BaseChat({
       chatState !== ChatState.LoadingConversation
     ) {
       const timeoutId = setTimeout(() => {
-        chatInputRef.current?.focus();
+        if (!document.activeElement?.closest('[data-team-panel]')) chatInputRef.current?.focus();
       }, 100);
       return () => clearTimeout(timeoutId);
     }
@@ -456,7 +457,20 @@ export default function BaseChat({
     );
   }
 
-  return (
+  const questionId =
+    chatState === ChatState.WaitingForUserInput
+      ? messages.find((message) => {
+          const data = getElicitationContent(message)?.data;
+          return (
+            data?.actionType === 'elicitation' &&
+            data.question &&
+            !data.isSubmitted &&
+            !data.isDeclined &&
+            !data.isCancelled
+          );
+        })?.id
+      : undefined;
+  const chat = (
     <div className="h-full flex flex-col min-h-0">
       <MainPanelLayout backgroundColor={'bg-background-primary'} removeTopPadding={true}>
         {/* Chat container with sticky recipe header */}
@@ -477,7 +491,11 @@ export default function BaseChat({
             <EnvironmentBadge className="translate-y-px" />
           </div>
 
-          <SessionActionsHeader session={session} onSessionChange={updateSession} />
+          <SessionActionsHeader
+            className="max-w-[min(36rem,calc(100%-13rem))]"
+            session={session}
+            onSessionChange={updateSession}
+          />
 
           <ScrollArea
             ref={scrollRef}
@@ -495,7 +513,7 @@ export default function BaseChat({
               </div>
             )}
 
-            {recipe && !isSubagentSession && (
+            {recipe && (
               <div className={hasStartedUsingRecipe ? 'mb-6' : ''}>
                 <RecipeActivities
                   append={appendToChat}
@@ -512,11 +530,11 @@ export default function BaseChat({
                       messages={messages}
                       sessionId={sessionId}
                       toolCallNotifications={toolCallNotifications}
-                      append={isSubagentSession ? undefined : appendToChat}
+                      append={appendToChat}
                       isUserMessage={isUserMessage}
                       isStreamingMessage={chatState !== ChatState.Idle}
                       onRenderingComplete={handleRenderingComplete}
-                      onMessageUpdate={isSubagentSession ? undefined : onMessageUpdate}
+                      onMessageUpdate={onMessageUpdate}
                       submitElicitationResponse={submitElicitationResponse}
                     />
                   </div>
@@ -540,7 +558,7 @@ export default function BaseChat({
           </div>
         )}
 
-        {quoteButtonPos && !isSubagentSession && (
+        {quoteButtonPos && (
           <button
             className="fixed z-50 -translate-x-1/2 -translate-y-full rounded-md bg-background-inverse px-2 py-1 text-xs font-medium text-text-inverse shadow-md hover:opacity-90"
             style={{ left: quoteButtonPos.x, top: quoteButtonPos.y }}
@@ -559,12 +577,8 @@ export default function BaseChat({
           </button>
         )}
 
-        {isSubagentSession ? (
-          <SubagentSessionNotice
-            refreshing={chatState === ChatState.LoadingConversation}
-            onRefresh={() => void refreshSession()}
-          />
-        ) : (
+        <TeamSummary />
+        {!isSubagentSession && (
           <ChatInputCard
             className={cn(
               'relative z-30 mx-auto mb-4 w-[calc(100%-2rem)] max-w-3xl',
@@ -586,6 +600,7 @@ export default function BaseChat({
               setView={setView}
               totalTokens={tokenState?.totalTokens ?? session?.usage?.total_tokens ?? undefined}
               contextLimit={tokenState?.contextLimit}
+              interruptedRun={session?.interrupted_run}
               accumulatedInputTokens={
                 tokenState?.accumulatedInputTokens ??
                 session?.accumulated_usage?.input_tokens ??
@@ -627,5 +642,23 @@ export default function BaseChat({
         )}
       </MainPanelLayout>
     </div>
+  );
+
+  return (
+    <TeamWorkspace
+      key={sessionId}
+      sessionId={sessionId}
+      enabled={
+        isActiveSession &&
+        sessionLoaded &&
+        !acpRecovering &&
+        (isSubagentSession || messages.length > 0)
+      }
+      busy={hasActiveRun || chatState !== ChatState.Idle}
+      direct={isSubagentSession}
+      questionId={questionId ?? undefined}
+    >
+      {chat}
+    </TeamWorkspace>
   );
 }

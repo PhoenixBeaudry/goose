@@ -811,6 +811,254 @@
       ],
       "description": "How a session system prompt update should be applied."
     },
+    "GetAgentTeamRequest_unstable": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "workerId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "sessionId"
+      ],
+      "description": "Inspect descendants of an open session, optionally including one worker's recent activity.",
+      "x-side": "agent",
+      "x-method": "_goose/unstable/session/team"
+    },
+    "GetAgentTeamResponse_unstable": {
+      "type": "object",
+      "properties": {
+        "workers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AgentWorker"
+          }
+        },
+        "activity": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AgentActivity"
+          }
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Some workers or earlier activity were omitted from this snapshot."
+        }
+      },
+      "required": [
+        "workers",
+        "activity",
+        "truncated"
+      ],
+      "x-side": "agent",
+      "x-method": "_goose/unstable/session/team"
+    },
+    "AgentWorker": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "parentId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "acceptance": {
+          "type": "string"
+        },
+        "background": {
+          "type": "boolean"
+        },
+        "external": {
+          "type": "boolean"
+        },
+        "status": {
+          "$ref": "#/$defs/AgentWorkerStatus"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "toolCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "activeTool": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "result": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "canCancel": {
+          "type": "boolean"
+        },
+        "canSteer": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "parentId",
+        "title",
+        "role",
+        "acceptance",
+        "background",
+        "external",
+        "status",
+        "provider",
+        "model",
+        "createdAt",
+        "updatedAt",
+        "tokens",
+        "toolCount",
+        "dependsOn",
+        "files",
+        "canCancel",
+        "canSteer"
+      ]
+    },
+    "AgentWorkerStatus": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "blocked",
+        "running",
+        "waiting",
+        "completed",
+        "failed",
+        "cancelled",
+        "interrupted"
+      ]
+    },
+    "AgentActivity": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/AgentActivityKind"
+        },
+        "text": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "toolName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "toolCallId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "text",
+        "timestamp"
+      ],
+      "description": "User-visible text only. Binary content, private reasoning and tool metadata are excluded."
+    },
+    "AgentActivityKind": {
+      "type": "string",
+      "enum": [
+        "user",
+        "assistant",
+        "tool",
+        "result",
+        "error",
+        "approval"
+      ]
+    },
+    "ControlAgentRequest_unstable": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "workerId": {
+          "type": "string"
+        },
+        "action": {
+          "$ref": "#/$defs/AgentControlAction"
+        },
+        "instruction": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "sessionId",
+        "workerId",
+        "action"
+      ],
+      "description": "Send a control action to a managed descendant of the open session.",
+      "x-side": "agent",
+      "x-method": "_goose/unstable/session/team/control"
+    },
+    "AgentControlAction": {
+      "type": "string",
+      "enum": [
+        "cancel",
+        "steer"
+      ]
+    },
     "SteerSessionRequest_unstable": {
       "type": "object",
       "properties": {
@@ -7436,6 +7684,24 @@
                 {
                   "allOf": [
                     {
+                      "$ref": "#/$defs/GetAgentTeamRequest_unstable"
+                    }
+                  ],
+                  "description": "Params for _goose/unstable/session/team",
+                  "title": "GetAgentTeamRequest_unstable"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/ControlAgentRequest_unstable"
+                    }
+                  ],
+                  "description": "Params for _goose/unstable/session/team/control",
+                  "title": "ControlAgentRequest_unstable"
+                },
+                {
+                  "allOf": [
+                    {
                       "$ref": "#/$defs/SteerSessionRequest_unstable"
                     }
                   ],
@@ -8434,6 +8700,14 @@
                         }
                       ],
                       "title": "AppsDeleteResponse_unstable"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/$defs/GetAgentTeamResponse_unstable"
+                        }
+                      ],
+                      "title": "GetAgentTeamResponse_unstable"
                     },
                     {
                       "allOf": [

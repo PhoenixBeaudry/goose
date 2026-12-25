@@ -7,7 +7,7 @@ import {
   messagesChange,
 } from './shared';
 
-export type ElicitationStatus = 'submitted' | 'cancelled';
+export type ElicitationStatus = 'submitted' | 'cancelled' | 'declined' | { answer: string };
 
 export function applyElicitationRequest(
   state: AdapterState,
@@ -30,6 +30,8 @@ export function applyElicitationRequest(
           message: request.request.message,
           requested_schema: request.request.requestedSchema,
           requester: request.requester,
+          question: request.question,
+          expiresAt: request.expiresAt,
         },
       },
     ],
@@ -45,7 +47,9 @@ export function applyElicitationStatus(
   status: ElicitationStatus
 ): AcpChatStateChange[] {
   const statusData = {
-    isSubmitted: status === 'submitted',
+    isSubmitted: status === 'submitted' || typeof status === 'object',
+    isDeclined: status === 'declined',
+    answer: typeof status === 'object' ? status.answer : undefined,
     isCancelled: status === 'cancelled',
   };
   let changed = false;

@@ -596,6 +596,61 @@ describe('acpChatSessionStore', () => {
     expect(clearedSnapshot.activeRunId).toBeNull();
   });
 
+  it('reattaches to a running turn after sleep and follows its approval and completion', () => {
+    const id = sessionId('external');
+    const { unmount } = renderHook(() => useAcpChatSessionSnapshot(id));
+    act(() => {
+      acpChatSessionActions.startPromptAttempt(id, 'old-socket');
+      acpChatSessionActions.applyAcpSessionNotification(activeRunNotification(id, 'run'));
+      acpChatSessionActions.prepareForReconnect(true);
+      expect(acpChatSessionActions.finishPromptAttemptIfCurrent(id, 'old-socket')).toBe(false);
+      acpChatSessionActions.startSessionLoad(id);
+      acpChatSessionActions.applyAcpSessionNotification(activeRunNotification(id, 'run'));
+      acpChatSessionActions.applyPermissionRequest(permissionRequest(id));
+      const restored = acpChatSessionActions.finishSessionLoad(id, session(id));
+      expect(restored.activePromptAttemptId).toBeNull();
+      expect(restored.activeRunId).toBe('run');
+      expect(restored.chatState).toBe(ChatState.WaitingForUserInput);
+      acpChatSessionActions.resolveUserInputRequest(id, acpPermissionUserInputRequestId('tool-1'));
+      expect(acpChatSessionStore.getSnapshot(id)?.chatState).toBe(ChatState.Streaming);
+      acpChatSessionActions.applyAcpSessionNotification(activeRunNotification(id, null));
+      expect(acpChatSessionStore.getSnapshot(id)?.chatState).toBe(ChatState.Idle);
+    });
+    unmount();
+  });
+
+  it('uses the last run signal during replay if a turn finishes before load returns', () => {
+    const id = sessionId('finished-offline');
+    acpChatSessionActions.startSessionLoad(id);
+    acpChatSessionActions.applyAcpSessionNotification(activeRunNotification(id, 'run'));
+    acpChatSessionActions.applyAcpSessionNotification(activeRunNotification(id, null));
+    const restored = acpChatSessionActions.finishSessionLoad(id, session(id));
+    expect(restored.chatState).toBe(ChatState.Idle);
+    expect(restored.activeRunId).toBeNull();
+  });
+
+  it('limits transient tool activity without removing transcript messages', () => {
+    const id = sessionId('verbose');
+    acpChatSessionActions.setMessages(id, [message('user', 'Work')]);
+    for (let i = 0; i < 1100; i++) {
+      acpChatSessionActions.applyAcpSessionNotification(toolProgressNotification(id));
+    }
+    const snapshot = acpChatSessionStore.getSnapshot(id);
+    expect(snapshot?.notifications).toHaveLength(1024);
+    expect(snapshot?.messages[0].id).toBe('user');
+  });
+
+  it('releases evicted chat histories after the last active turn finishes', async () => {
+    const id = sessionId('evicted');
+    acpChatSessionActions.startPromptAttempt(id, 'turn');
+    const { unmount } = renderHook(() => useAcpChatSessionSnapshot(id));
+    unmount();
+    await Promise.resolve();
+    expect(acpChatSessionStore.getSnapshot(id)?.activePromptAttemptId).toBe('turn');
+    acpChatSessionActions.finishPromptAttemptIfCurrent(id, 'turn');
+    expect(acpChatSessionStore.getSnapshot(id)).toBeUndefined();
+  });
+
   it('clears active run ids when the prompt attempt finishes', () => {
     const currentSessionId = sessionId('session-1');
 

@@ -30,6 +30,7 @@ pub struct AcpServer {
     config: AcpServerFactoryConfig,
     data_dir: std::path::PathBuf,
     services: OnceCell<Arc<StateMachineServices>>,
+    pub(super) http_runs: Arc<crate::acp::server::HttpRuns>,
     live_voice: std::sync::OnceLock<Arc<LiveVoiceService>>,
 }
 
@@ -40,6 +41,7 @@ impl AcpServer {
             config,
             data_dir,
             services: OnceCell::new(),
+            http_runs: Arc::default(),
             live_voice: std::sync::OnceLock::new(),
         }
     }
@@ -144,6 +146,7 @@ impl AcpServer {
             config,
             data_dir,
             services: OnceCell::new(),
+            http_runs: Arc::default(),
             live_voice: std::sync::OnceLock::new(),
         }
     }

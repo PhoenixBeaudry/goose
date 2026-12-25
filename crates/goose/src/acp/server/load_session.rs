@@ -310,6 +310,7 @@ impl AcpConnection {
                     &task_session_id,
                     &task_cancel_token,
                     stream,
+                    None,
                 )
                 .await;
             if let Err(error) = server
@@ -367,6 +368,90 @@ impl AcpConnection {
         Ok(())
     }
 
+    async fn load_response(
+        &self,
+        session: &Session,
+        extension_results: &[ExtensionLoadResult],
+        replayed_from: usize,
+    ) -> Result<LoadSessionResponse, agent_client_protocol::Error> {
+        let (mode_state, config_options) = build_session_setup_config(
+            &self.provider_inventory,
+            session,
+            &agent_thinking_effort_support(&self.services, &session.id).await,
+        )
+        .await?;
+
+        let mut response = LoadSessionResponse::new().modes(mode_state);
+        if let Some(co) = config_options {
+            response = response.config_options(co);
+        }
+
+        let mut meta = session_response_meta(session, extension_results);
+        if replayed_from > 0 {
+            meta.insert(
+                "replaySkipped".to_string(),
+                serde_json::Value::Number(replayed_from.into()),
+            );
+        }
+        Ok(response.meta(meta))
+    }
+
+    async fn reattach_prompt(
+        self: &Arc<Self>,
+        cx: &ConnectionTo<Client>,
+        args: &LoadSessionRequest,
+        run: &reconnect::LiveRun,
+    ) -> Result<Option<LoadSessionResponse>, agent_client_protocol::Error> {
+        let id = args.session_id.0.as_ref();
+        // Hold delivery through replay and handoff. Completion takes the same
+        // lock, so a late load can never resurrect a finished run in the UI.
+        let mut delivery = run.state.lock().await;
+        if self.runs().agent_run_id(id).as_deref() != Some(&run.id) {
+            return Ok(None);
+        }
+        let mut session = self
+            .services
+            .session_manager
+            .get_session(id, true)
+            .await
+            .internal_err()?;
+        let reconnect = reconnect::requested(args.meta.as_ref());
+        if reconnect {
+            delivery.rebind(self, &mut session);
+        }
+        // A reconnect must not replace the running provider, working directory
+        // or extension configuration with values from the new transport.
+        self.attach_session(cx, id).await;
+        self.closed_session_ids.lock().await.remove(id);
+        let skipped = replay_conversation_to_client(
+            cx,
+            &session,
+            self.supports_goose_custom_notifications(),
+            self.requests_tool_call_label_enrichment(),
+            replay_tail_from_meta(args.meta.as_ref()),
+        )?;
+        let response = self.load_response(&session, &[], skipped).await?;
+        if reconnect {
+            Self::send_active_run_update(cx, &args.session_id, Some(&run.id))?;
+            let target = SessionTarget {
+                session_id: id.to_string(),
+                cancel_token: self.runs().agent_cancel_token(id),
+            };
+            for request in delivery.pending() {
+                self.handle_message_content(
+                    &request.content[0],
+                    request,
+                    &args.session_id,
+                    &target,
+                    &HashMap::new(),
+                    cx,
+                )
+                .await?;
+            }
+        }
+        Ok(Some(response))
+    }
+
     pub(super) async fn handle_load_session(
         self: &Arc<Self>,
         cx: &ConnectionTo<Client>,
@@ -375,6 +460,11 @@ impl AcpConnection {
         debug!(?args, "load session request");
 
         let session_id_str = args.session_id.0.to_string();
+        if let Some(run) = self.http_run(&session_id_str) {
+            if let Some(response) = self.reattach_prompt(cx, &args, &run).await? {
+                return Ok(response);
+            }
+        }
 
         let mut session = self
             .services
@@ -428,32 +518,23 @@ impl AcpConnection {
             .await
             .internal_err_ctx("Failed to reload session")?;
 
-        let (mode_state, config_options) = build_session_setup_config(
-            &self.provider_inventory,
-            &session,
-            &agent_thinking_effort_support(&self.services, &session.id).await,
-        )
-        .await?;
-
-        let mut response = LoadSessionResponse::new().modes(mode_state);
-        if let Some(co) = config_options {
-            response = response.config_options(co);
-        }
-
-        let mut meta = session_response_meta(&session, &extension_results);
-        if replayed_from > 0 {
-            meta.insert(
-                "replaySkipped".to_string(),
-                serde_json::Value::Number(replayed_from.into()),
-            );
-        }
-        response = response.meta(meta);
+        let mut response = self
+            .load_response(&session, &extension_results, replayed_from)
+            .await?;
 
         let is_subagent = session.session_type == SessionType::SubAgent;
         let already_running = self.runs().agent_run_id(&session_id_str).is_some();
         // An agent session has no turn to resume, so the client would see a run start and stop.
         let runs_on_agent = matches!(backend, Backend::Agent(_));
-        if awaiting_confirmation && !is_subagent && !already_running && !runs_on_agent {
+        let interrupted =
+            reconnect::PromptMarker::for_session(&session).filter(|_| !already_running);
+        if let Some(marker) = interrupted {
+            let report = marker.report(self.http_runs.get()).await;
+            response.meta.get_or_insert_default().insert(
+                "goose".to_string(),
+                serde_json::json!({"interruptedRun": report}),
+            );
+        } else if awaiting_confirmation && !is_subagent && !already_running && !runs_on_agent {
             self.start_resumed_state_machine_turn(cx, &session_id_str, &pending_confirmations)
                 .await?;
         }

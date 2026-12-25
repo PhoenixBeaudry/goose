@@ -1,4 +1,31 @@
 {
+  "agentQuestion.answer": {
+    "defaultMessage": "Câu trả lời của bạn"
+  },
+  "agentQuestion.answered": {
+    "defaultMessage": "Đã trả lời"
+  },
+  "agentQuestion.custom": {
+    "defaultMessage": "Viết câu trả lời của bạn…"
+  },
+  "agentQuestion.external": {
+    "defaultMessage": "Máy chủ bên ngoài"
+  },
+  "agentQuestion.recommended": {
+    "defaultMessage": "Đề xuất"
+  },
+  "agentQuestion.respond": {
+    "defaultMessage": "Trả lời câu hỏi"
+  },
+  "agentQuestion.send": {
+    "defaultMessage": "Gửi câu trả lời"
+  },
+  "agentQuestion.skip": {
+    "defaultMessage": "Bỏ qua"
+  },
+  "agentQuestion.skipped": {
+    "defaultMessage": "Đã bỏ qua"
+  },
   "announcementModal.gotIt": {
     "defaultMessage": "Đã hiểu!"
   },
@@ -1534,6 +1561,24 @@
   },
   "instructionsEditor.title": {
     "defaultMessage": "Trình chỉnh sửa hướng dẫn"
+  },
+  "interruptedRun.advice": {
+    "defaultMessage": "Tiến độ đã lưu vẫn còn. Hãy kiểm tra việc đã xong trước khi tiếp tục."
+  },
+  "interruptedRun.draft": {
+    "defaultMessage": "Soạn lời nhắc tiếp tục"
+  },
+  "interruptedRun.oom": {
+    "defaultMessage": "Máy chủ đã hết bộ nhớ."
+  },
+  "interruptedRun.prompt": {
+    "defaultMessage": "Xem lại tiến độ đã lưu và các tệp hiện tại. Chỉ tiếp tục công việc chưa hoàn tất. Hãy hỏi trước khi lặp lại hành động có tác động bên ngoài."
+  },
+  "interruptedRun.restart": {
+    "defaultMessage": "Máy chủ đã khởi động lại."
+  },
+  "interruptedRun.unknown": {
+    "defaultMessage": "Tiến trình dừng đột ngột."
   },
   "jsonSchemaEditor.cancel": {
     "defaultMessage": "Hủy"
@@ -3803,6 +3848,9 @@
   "sessions.close": {
     "defaultMessage": "Đóng"
   },
+  "sessions.delete.busy": {
+    "defaultMessage": "Dừng tác vụ đang chạy trước khi xóa cuộc trò chuyện này."
+  },
   "sessions.delete.message": {
     "defaultMessage": "Bạn có chắc chắn muốn xóa phiên \"{name}\" không? Hành động này không thể hoàn tác."
   },
@@ -3889,6 +3937,9 @@
   },
   "sessions.toast.updated": {
     "defaultMessage": "Đã cập nhật mô tả phiên làm việc thành công"
+  },
+  "settings.agentLoop.operations.contextCompaction.capacity": {
+    "defaultMessage": "{count, number} token"
   },
   "settings.appearance.description": {
     "defaultMessage": "Định cấu hình cách goose hiển thị trên hệ thống của bạn"
@@ -4262,12 +4313,6 @@
   "subRecipeModal.subtitle": {
     "defaultMessage": "Định cấu hình một công thức con có thể được gọi như công cụ trong quá trình thực thi công thức"
   },
-  "subagentSessionNotice.loadLatestProgress": {
-    "defaultMessage": "Tải tiến trình mới nhất"
-  },
-  "subagentSessionNotice.notice": {
-    "defaultMessage": "Tiến trình của tác tử con không được hiển thị trực tiếp tại đây."
-  },
   "switchModelModal.backToModelList": {
     "defaultMessage": "Quay lại danh sách mô hình"
   },
@@ -4391,6 +4436,177 @@
   "switchModelModal.useOtherProvider": {
     "defaultMessage": "Sử dụng nhà cung cấp khác"
   },
+  "team.acceptance": {
+    "defaultMessage": "Tiêu chí nghiệm thu"
+  },
+  "team.actionFailed": {
+    "defaultMessage": "Yêu cầu thất bại. {error}"
+  },
+  "team.activity": {
+    "defaultMessage": "Hoạt động"
+  },
+  "team.approval": {
+    "defaultMessage": "Yêu cầu nhập thông tin"
+  },
+  "team.assignment": {
+    "defaultMessage": "Nhiệm vụ"
+  },
+  "team.assistant": {
+    "defaultMessage": "Phản hồi"
+  },
+  "team.attention": {
+    "defaultMessage": "Cần chú ý ({count})"
+  },
+  "team.background": {
+    "defaultMessage": "Chạy nền"
+  },
+  "team.blocked": {
+    "defaultMessage": "Bị chặn"
+  },
+  "team.cancel": {
+    "defaultMessage": "Dừng"
+  },
+  "team.cancelled": {
+    "defaultMessage": "Đã hủy"
+  },
+  "team.close": {
+    "defaultMessage": "Đóng bảng tác nhân"
+  },
+  "team.completed": {
+    "defaultMessage": "Đã xong"
+  },
+  "team.confirm": {
+    "defaultMessage": "Dừng tác nhân?"
+  },
+  "team.coordinator": {
+    "defaultMessage": "Điều phối viên"
+  },
+  "team.created": {
+    "defaultMessage": "Đã tạo"
+  },
+  "team.dependsOn": {
+    "defaultMessage": "Phụ thuộc vào"
+  },
+  "team.dock": {
+    "defaultMessage": "Ghim bảng tác nhân vào bên cạnh"
+  },
+  "team.done": {
+    "defaultMessage": "Đã xong {done}/{total}"
+  },
+  "team.error": {
+    "defaultMessage": "Lỗi"
+  },
+  "team.execution": {
+    "defaultMessage": "Thực thi"
+  },
+  "team.expand": {
+    "defaultMessage": "Mở rộng bảng tác nhân"
+  },
+  "team.external": {
+    "defaultMessage": "Bên ngoài"
+  },
+  "team.failed": {
+    "defaultMessage": "Thất bại"
+  },
+  "team.files": {
+    "defaultMessage": "Tệp được giao"
+  },
+  "team.foreground": {
+    "defaultMessage": "Tiền cảnh"
+  },
+  "team.instruction": {
+    "defaultMessage": "Hướng dẫn tác nhân này…"
+  },
+  "team.interrupted": {
+    "defaultMessage": "Bị gián đoạn"
+  },
+  "team.keep": {
+    "defaultMessage": "Tiếp tục chạy"
+  },
+  "team.latest": {
+    "defaultMessage": "Đến mục mới nhất"
+  },
+  "team.loading": {
+    "defaultMessage": "Đang tải hoạt động…"
+  },
+  "team.missing": {
+    "defaultMessage": "Tác nhân này không khả dụng."
+  },
+  "team.model": {
+    "defaultMessage": "Mô hình"
+  },
+  "team.noActivity": {
+    "defaultMessage": "Chưa có hoạt động"
+  },
+  "team.note": {
+    "defaultMessage": "Ghi chú chung"
+  },
+  "team.open": {
+    "defaultMessage": "Xem hoạt động của tác nhân"
+  },
+  "team.output": {
+    "defaultMessage": "Đầu ra"
+  },
+  "team.parent": {
+    "defaultMessage": "Người giao"
+  },
+  "team.prompt": {
+    "defaultMessage": "Chỉ dẫn"
+  },
+  "team.queued": {
+    "defaultMessage": "Trong hàng đợi"
+  },
+  "team.recent": {
+    "defaultMessage": "Đang hiện hoạt động gần đây"
+  },
+  "team.reconnect": {
+    "defaultMessage": "Đã tạm dừng cập nhật"
+  },
+  "team.retry": {
+    "defaultMessage": "Thử lại"
+  },
+  "team.role": {
+    "defaultMessage": "Vai trò"
+  },
+  "team.running": {
+    "defaultMessage": "Đang chạy"
+  },
+  "team.runningCount": {
+    "defaultMessage": "{count} đang chạy"
+  },
+  "team.sent": {
+    "defaultMessage": "Đã gửi hướng dẫn"
+  },
+  "team.session": {
+    "defaultMessage": "ID phiên"
+  },
+  "team.steer": {
+    "defaultMessage": "Gửi hướng dẫn"
+  },
+  "team.stopping": {
+    "defaultMessage": "Đã yêu cầu dừng"
+  },
+  "team.title": {
+    "defaultMessage": "Tác nhân"
+  },
+  "team.tokens": {
+    "defaultMessage": "{count, number} token"
+  },
+  "team.tool": {
+    "defaultMessage": "Lệnh gọi công cụ"
+  },
+  "team.toolCount": {
+    "defaultMessage": "{count, number} lượt gọi công cụ"
+  },
+  "team.toolResult": {
+    "defaultMessage": "Kết quả công cụ"
+  },
+  "team.updated": {
+    "defaultMessage": "Cập nhật lần cuối"
+  },
+  "team.waiting": {
+    "defaultMessage": "Đang chờ"
+  },
   "telemetryConsentPrompt.description": {
     "defaultMessage": "Bạn có muốn chia sẻ dữ liệu sử dụng ẩn danh để giúp cải thiện goose không? Chúng tôi không bao giờ thu thập các cuộc trò chuyện, mã hoặc dữ liệu cá nhân của bạn."
   },
@@ -4495,9 +4711,6 @@
   },
   "toolCallWithResponse.toolResultAlt": {
     "defaultMessage": "Kết quả công cụ"
-  },
-  "toolCallWithResponse.viewSubagentSession": {
-    "defaultMessage": "Xem phiên làm việc của tác nhân con"
   },
   "toolConfirmation.allowToolCallWithName": {
     "defaultMessage": "Cho phép {toolName}?"
@@ -4740,7 +4953,7 @@
     "defaultMessage": "Giới hạn chặn"
   },
   "settings.agentLoop.operations.contextCompaction.description": {
-    "defaultMessage": "Tóm tắt lịch sử cuộc trò chuyện trước khi cửa sổ ngữ cảnh đầy."
+    "defaultMessage": "Tự động tóm tắt các tin nhắn trước đó dựa trên cửa sổ ngữ cảnh của từng mô hình, dành chỗ cho câu trả lời."
   },
   "settings.agentLoop.operations.contextCompaction.title": {
     "defaultMessage": "Nén ngữ cảnh"
@@ -4783,12 +4996,6 @@
   },
   "settings.agentLoop.operations.stopHooks.title": {
     "defaultMessage": "Hook dừng"
-  },
-  "settings.agentLoop.operations.threshold.label": {
-    "defaultMessage": "Ngưỡng %"
-  },
-  "settings.agentLoop.operations.tokenLimit.label": {
-    "defaultMessage": "Giới hạn token"
   },
   "settings.agentLoop.operations.toolPairCompaction.description": {
     "defaultMessage": "Tóm tắt các yêu cầu và phản hồi công cụ cũ để tiết kiệm ngữ cảnh. Ngưỡng cắt được đặt tự động khi để trống."

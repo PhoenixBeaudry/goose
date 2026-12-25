@@ -7,9 +7,10 @@ import {
   type SessionInfo,
 } from '@agentclientprotocol/sdk/unstable';
 import type { GooseExtension, SessionExportFormat } from '@aaif/goose-acp-client';
-import { getAcpClient } from './acpConnection';
+import { getAcpClient, getAcpConnectionGeneration } from './acpConnection';
 import type { ExtensionLoadResult } from '../types/extensions';
-import type { Session } from '../types/session';
+import type { Session, InterruptedRun } from '../types/session';
+import { isRecord } from './adapter/shared';
 import type { Recipe } from '../recipe';
 
 interface GooseSessionInfoMeta {
@@ -49,6 +50,7 @@ export interface SessionListPage {
 }
 
 export interface LoadSessionMeta {
+  interruptedRun?: InterruptedRun;
   recipe?: Recipe | null;
   userRecipeValues?: Record<string, string> | null;
   extensionResults?: ExtensionLoadResult[] | null;
@@ -61,7 +63,13 @@ export interface AcpLoadSessionResult {
   meta: LoadSessionMeta;
 }
 
-const inFlightSessionLoads = new Map<string, Promise<AcpLoadSessionResult>>();
+const inFlightSessionLoads = new Map<
+  string,
+  {
+    generation: number;
+    promise: Promise<AcpLoadSessionResult>;
+  }
+>();
 
 function parseSessionResponseMeta(rawMeta: unknown): LoadSessionMeta {
   const meta = (rawMeta ?? {}) as LoadSessionMeta;
@@ -74,7 +82,17 @@ function parseSessionResponseMeta(rawMeta: unknown): LoadSessionMeta {
 }
 
 export function parseLoadMeta(response: LoadSessionResponse): LoadSessionMeta {
-  return parseSessionResponseMeta(response._meta);
+  const meta = parseSessionResponseMeta(response._meta);
+  const goose = response._meta?.goose;
+  const run = isRecord(goose) ? goose.interruptedRun : undefined;
+  if (isRecord(run) && typeof run.runId === 'string' && typeof run.startedAt === 'number') {
+    const reason =
+      run.reason === 'out_of_memory' || run.reason === 'server_restarted'
+        ? run.reason
+        : 'interrupted';
+    meta.interruptedRun = { runId: run.runId, startedAt: run.startedAt, reason };
+  }
+  return meta;
 }
 
 function sessionInfoMeta(s: SessionInfo): GooseSessionInfoMeta {
@@ -96,6 +114,7 @@ export function sessionInfoToSession(s: SessionInfo, loadMeta: LoadSessionMeta =
     id: String(s.sessionId),
     name: s.title ?? '',
     working_dir: loadMeta.workingDir ?? s.cwd,
+    interrupted_run: loadMeta.interruptedRun,
     created_at: createdAt,
     updated_at: updatedAt,
     last_message_at: meta.lastMessageAt,
@@ -184,24 +203,25 @@ export async function acpGetSessionListItem(sessionId: string): Promise<SessionL
 }
 
 export async function acpLoadSession(sessionId: string): Promise<AcpLoadSessionResult> {
+  const generation = getAcpConnectionGeneration();
   const pendingLoad = inFlightSessionLoads.get(sessionId);
-  if (pendingLoad) {
-    return pendingLoad;
+  if (pendingLoad?.generation === generation) {
+    return pendingLoad.promise;
   }
 
   const loadPromise = loadAcpSession(sessionId);
-  inFlightSessionLoads.set(sessionId, loadPromise);
+  inFlightSessionLoads.set(sessionId, { generation, promise: loadPromise });
   try {
     return await loadPromise;
   } finally {
-    if (inFlightSessionLoads.get(sessionId) === loadPromise) {
+    if (inFlightSessionLoads.get(sessionId)?.promise === loadPromise) {
       inFlightSessionLoads.delete(sessionId);
     }
   }
 }
 
 export function isAcpSessionLoadInFlight(sessionId: string): boolean {
-  return inFlightSessionLoads.has(sessionId);
+  return inFlightSessionLoads.get(sessionId)?.generation === getAcpConnectionGeneration();
 }
 
 async function loadAcpSession(sessionId: string): Promise<AcpLoadSessionResult> {
@@ -210,6 +230,7 @@ async function loadAcpSession(sessionId: string): Promise<AcpLoadSessionResult> 
   const initialSessionInfo = initialSessionInfoResponse.session;
   const response = await client.connection.agent.request(methods.agent.session.load, {
     sessionId,
+    _meta: client.sessionMeta,
     cwd: initialSessionInfo.cwd,
     mcpServers: [],
   });

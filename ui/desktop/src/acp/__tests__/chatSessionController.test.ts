@@ -221,6 +221,18 @@ describe('acpChatSessionController.stop', () => {
     expect(acpCancelPrompt).toHaveBeenCalledWith(SESSION_ID);
   });
 
+  it('cancels a reattached run without waiting for the disconnected prompt', () => {
+    vi.mocked(acpChatSessionStore.getSnapshot).mockReturnValue({
+      ...snapshotWithActivePrompt(null),
+      activeRunId: 'remote-run',
+      chatState: ChatState.Streaming,
+    });
+    acpChatSessionController.stop(SESSION_ID);
+    expect(acpCancelPrompt).toHaveBeenCalledWith(SESSION_ID);
+    expect(acpChatSessionActions.startPromptCancellation).not.toHaveBeenCalled();
+    expect(acpChatSessionActions.setChatState).not.toHaveBeenCalled();
+  });
+
   it('leaves the chat state alone when stopping during a session load', () => {
     vi.mocked(acpChatSessionStore.getSnapshot).mockReturnValue({
       ...snapshotWithActivePrompt(null),
@@ -277,6 +289,20 @@ describe('acpChatSessionController.submitMessage', () => {
     );
     expect(acpChatSessionActions.finishPromptAttemptIfCurrent).not.toHaveBeenCalled();
     expect(onFinish).not.toHaveBeenCalled();
+  });
+
+  it('never submits a duplicate prompt while following a restored run', async () => {
+    const restored = {
+      ...snapshotWithActivePrompt(null),
+      activeRunId: 'remote-run',
+      chatState: ChatState.Streaming,
+    };
+    vi.mocked(acpChatSessionStore.getSnapshot).mockReturnValue(restored);
+    await acpChatSessionController.submitMessage(SESSION_ID, userMessage(), {
+      getCurrentSnapshot: () => restored,
+      onFinish: vi.fn(),
+    });
+    expect(acpPromptSession).not.toHaveBeenCalled();
   });
 
   it('rejects while a cancellation barrier is pending', async () => {

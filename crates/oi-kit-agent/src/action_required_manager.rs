@@ -41,11 +41,26 @@ impl PendingRequest {
 #[derive(Clone)]
 pub struct PendingElicitation {
     pub requester: Option<String>,
+    /// Out-of-band presentation data supplied by the host, never the MCP form schema.
+    pub context: Option<Value>,
     closed: CancellationToken,
     deadline: Instant,
 }
 
+/// An elicitation produced by an in-process tool with its own action stream.
+pub struct ElicitationPrompt {
+    pub message: String,
+    pub schema: Value,
+    pub requester: Option<String>,
+    pub context: Option<Value>,
+    pub timeout: Duration,
+}
+
 impl PendingElicitation {
+    pub fn remaining(&self) -> Duration {
+        self.deadline.saturating_duration_since(Instant::now())
+    }
+
     pub fn is_active(&self) -> bool {
         !self.closed.is_cancelled() && Instant::now() < self.deadline
     }
@@ -229,12 +244,35 @@ impl ActionRequiredManager {
             ));
         };
 
+        self.request_on_stream(
+            session_id,
+            sender,
+            ElicitationPrompt {
+                requester,
+                context: None,
+                message,
+                schema,
+                timeout: timeout_duration,
+            },
+            cancellation,
+        )
+        .await
+    }
+
+    pub async fn request_on_stream(
+        &self,
+        session_id: String,
+        sender: mpsc::Sender<Message>,
+        prompt: ElicitationPrompt,
+        cancellation: CancellationToken,
+    ) -> Result<ElicitationOutcome> {
         let id = Uuid::new_v4().to_string();
         let (tx, mut rx) = tokio::sync::oneshot::channel();
         let elicitation = PendingElicitation {
-            requester,
+            requester: prompt.requester,
+            context: prompt.context,
             closed: cancellation.child_token(),
-            deadline: Instant::now() + timeout_duration,
+            deadline: Instant::now() + prompt.timeout,
         };
         let notify_closed = elicitation.closed.clone().drop_guard();
         let pending_request = PendingRequest {
@@ -251,7 +289,7 @@ impl ActionRequiredManager {
             .insert(id.clone(), Arc::clone(&pending_request));
 
         let action_required_message = Message::assistant().with_content(
-            MessageContent::action_required_elicitation(id.clone(), message, schema),
+            MessageContent::action_required_elicitation(id.clone(), prompt.message, prompt.schema),
         );
         if let Err(error) = sender.try_send(action_required_message) {
             self.pending.write().await.remove(&id);
@@ -259,9 +297,7 @@ impl ActionRequiredManager {
                 mpsc::error::TrySendError::Full(_) => "stream is full",
                 mpsc::error::TrySendError::Closed(_) => "stream closed",
             };
-            return Err(anyhow::anyhow!(
-                "Tool call action-required {message}: {tool_call_request_id}"
-            ));
+            return Err(anyhow::anyhow!("Tool call action-required {message}: {id}"));
         }
 
         let response = tokio::select! {

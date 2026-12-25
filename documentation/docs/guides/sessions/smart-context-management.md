@@ -25,24 +25,16 @@ goose uses a two-tiered approach to context management:
 This layered approach lets goose handle token and context limits gracefully.
 
 ## Automatic Compaction
-goose automatically compacts older parts of your conversation into a summary when approaching token limits, allowing you to maintain long-running sessions without manual intervention.
-Auto-compaction is triggered by default when you reach 80% of the token limit or 225,000 tokens, whichever comes first, in goose Desktop and the goose CLI.
-The effective trigger is `min(GOOSE_AUTO_COMPACT_THRESHOLD × model context window, GOOSE_AUTO_COMPACT_TOKEN_LIMIT)`. It is recalculated for the current model's context window. Change the token cap with `GOOSE_AUTO_COMPACT_TOKEN_LIMIT`.
+goose summarizes older messages when the active conversation approaches the model's context window. The full conversation stays visible. The next request uses the summary and recent messages.
 
-The default cap leaves headroom below OpenAI's long-context price tier (above 272,000 input tokens). It controls when compaction starts, not a guaranteed maximum request size: new messages, tool output, and the compaction request itself can exceed the trigger between checks.
+Desktop and CLI use the window of the model handling the current turn. Switching models or delegating to a different model changes the available space. OpenRouter uses its cached model listing, preferring the exact model or variant. If discovery fails, goose falls back to catalog information or the provider default. External agents that manage their own context handle compaction themselves.
 
-Control the auto-compaction behavior with the `GOOSE_AUTO_COMPACT_THRESHOLD` [environment variable](/docs/guides/environment-variables.md#session-management). 
-Disable this feature by setting the value to `0.0`; the token cap does not re-enable disabled auto-compaction.
+By default, goose checks whether usage exceeds 80% of the window. For models with a larger known reply budget, goose reserves that much space, up to half the window. A model with a 1,000,000-token window and a 64,000-token reply budget can use 800,000 tokens before compaction. A 128,000-token model with a 32,000-token reply budget can use 96,000 tokens. Tool results and new messages can push usage past the trigger between checks.
 
-```
-# Automatically compact sessions when 60% of available tokens are used
-export GOOSE_AUTO_COMPACT_THRESHOLD=0.6
-```
+Previous desktop settings for the threshold and token cap in `config.yaml` are ignored. To override automatic behavior for a launch, set one or both [environment variables](/docs/guides/environment-variables.md#session-management) before starting goose.
 
-When you reach the auto-compaction threshold:
-  1. goose will automatically start compacting the conversation to make room.
-  2. Once complete, you'll see a confirmation message that the conversation was compacted and summarized.
-  3. Continue the session. Your previous conversation remains visible, but only the compacted conversation is included in the active context for goose.
+- `GOOSE_AUTO_COMPACT_THRESHOLD` replaces the automatic ratio. Use `0` or `1` to disable proactive compaction.
+- `GOOSE_AUTO_COMPACT_TOKEN_LIMIT` can trigger compaction earlier at a fixed token count, for example to limit long-context costs. It has no default cap and cannot re-enable disabled compaction.
 
 :::tip Customize Compaction
 You can customize how goose summarizes conversations during compaction by editing the `compaction_request.md` and `compaction.md` [prompt templates](/docs/guides/context-engineering/prompt-templates).

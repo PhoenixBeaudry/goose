@@ -39,17 +39,36 @@ export default function ChatSessionsContainer({
   }
 
   const sessionIdsRef = useRef<string[]>([]);
-  sessionIdsRef.current = sessionsToRender.map((session) => session.sessionId);
+  sessionIdsRef.current = sessionsToRender.map((session) => session.sessionId).reverse();
+  if (currentSessionId) {
+    sessionIdsRef.current = [
+      currentSessionId,
+      ...sessionIdsRef.current.filter((id) => id !== currentSessionId),
+    ];
+  }
 
   useEffect(() => {
-    return subscribeToAcpRecovery((recovering) => {
-      if (recovering) {
-        return;
+    let revision = 0;
+    const unsubscribe = subscribeToAcpRecovery((recovering) => {
+      const current = ++revision;
+      if (recovering) return;
+      // Restore the foreground chat first and bound simultaneous transcript replays.
+      const queue = [...sessionIdsRef.current];
+      async function restoreNext() {
+        while (current === revision && queue.length) {
+          const id = queue.shift();
+          if (id && sessionIdsRef.current.includes(id)) {
+            await acpChatSessionController.restoreSession(id);
+          }
+        }
       }
-      for (const sessionId of sessionIdsRef.current) {
-        void acpChatSessionController.restoreSession(sessionId);
-      }
+      void restoreNext();
+      void restoreNext();
     });
+    return () => {
+      revision++;
+      unsubscribe();
+    };
   }, []);
 
   // Always render active sessions to keep SSE connections alive, even when not on /pair route

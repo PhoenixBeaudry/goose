@@ -20,6 +20,33 @@
   "acpReadinessPanel.connectionNotChecked": {
     "defaultMessage": "Controleer je accountverbinding voordat je verdergaat."
   },
+  "agentQuestion.answer": {
+    "defaultMessage": "Je antwoord"
+  },
+  "agentQuestion.answered": {
+    "defaultMessage": "Beantwoord"
+  },
+  "agentQuestion.custom": {
+    "defaultMessage": "Schrijf je eigen antwoord…"
+  },
+  "agentQuestion.external": {
+    "defaultMessage": "Externe backend"
+  },
+  "agentQuestion.recommended": {
+    "defaultMessage": "Aanbevolen"
+  },
+  "agentQuestion.respond": {
+    "defaultMessage": "Vraag beantwoorden"
+  },
+  "agentQuestion.send": {
+    "defaultMessage": "Antwoord verzenden"
+  },
+  "agentQuestion.skip": {
+    "defaultMessage": "Overslaan"
+  },
+  "agentQuestion.skipped": {
+    "defaultMessage": "Overgeslagen"
+  },
   "announcementModal.gotIt": {
     "defaultMessage": "Duidelijk!"
   },
@@ -1612,6 +1639,24 @@
   },
   "instructionsEditor.title": {
     "defaultMessage": "Instructies bewerken"
+  },
+  "interruptedRun.advice": {
+    "defaultMessage": "De opgeslagen voortgang blijft bewaard. Controleer wat af is voordat je doorgaat."
+  },
+  "interruptedRun.draft": {
+    "defaultMessage": "Vervolg opstellen"
+  },
+  "interruptedRun.oom": {
+    "defaultMessage": "De server had geen vrij geheugen meer."
+  },
+  "interruptedRun.prompt": {
+    "defaultMessage": "Controleer de opgeslagen voortgang en de huidige bestanden. Ga alleen verder met onafgemaakt werk. Vraag eerst toestemming voor het herhalen van acties met externe gevolgen."
+  },
+  "interruptedRun.restart": {
+    "defaultMessage": "De server is opnieuw opgestart."
+  },
+  "interruptedRun.unknown": {
+    "defaultMessage": "De uitvoering is onverwacht gestopt."
   },
   "jsonSchemaEditor.cancel": {
     "defaultMessage": "Annuleren"
@@ -3908,6 +3953,9 @@
   "sessions.close": {
     "defaultMessage": "Sluiten"
   },
+  "sessions.delete.busy": {
+    "defaultMessage": "Stop de actieve taak voordat je deze chat verwijdert."
+  },
   "sessions.delete.message": {
     "defaultMessage": "Weet je zeker dat je de sessie \"{name}\" wilt verwijderen? Dit kun je niet terugdraaien."
   },
@@ -4022,8 +4070,11 @@
   "settings.agentLoop.operations.blockLimit.label": {
     "defaultMessage": "Blokkeerlimiet"
   },
+  "settings.agentLoop.operations.contextCompaction.capacity": {
+    "defaultMessage": "{count, number} tokens"
+  },
   "settings.agentLoop.operations.contextCompaction.description": {
-    "defaultMessage": "Vat de geschiedenis van het gesprek samen voordat het contextvenster volloopt."
+    "defaultMessage": "Vat eerdere berichten automatisch samen op basis van het contextvenster van elk model en laat ruimte voor een antwoord."
   },
   "settings.agentLoop.operations.contextCompaction.title": {
     "defaultMessage": "Context verdichten"
@@ -4066,12 +4117,6 @@
   },
   "settings.agentLoop.operations.stopHooks.title": {
     "defaultMessage": "Stop-hooks"
-  },
-  "settings.agentLoop.operations.threshold.label": {
-    "defaultMessage": "Drempel %"
-  },
-  "settings.agentLoop.operations.tokenLimit.label": {
-    "defaultMessage": "Tokenlimiet"
   },
   "settings.agentLoop.operations.toolPairCompaction.description": {
     "defaultMessage": "Vat oudere toolaanroepen en hun antwoorden samen om context te sparen. Laat je dit leeg, dan bepaalt goose het afkappunt zelf."
@@ -4457,12 +4502,6 @@
   "subRecipeModal.subtitle": {
     "defaultMessage": "Stel een subrecept in dat tijdens het uitvoeren van een recept als tool kan worden aangeroepen"
   },
-  "subagentSessionNotice.loadLatestProgress": {
-    "defaultMessage": "Laatste stand laden"
-  },
-  "subagentSessionNotice.notice": {
-    "defaultMessage": "Je ziet hier niet live wat de subagent doet."
-  },
   "switchModelModal.backToModelList": {
     "defaultMessage": "Terug naar de lijst met modellen"
   },
@@ -4586,6 +4625,177 @@
   "switchModelModal.useOtherProvider": {
     "defaultMessage": "Andere provider gebruiken"
   },
+  "team.acceptance": {
+    "defaultMessage": "Acceptatiecriteria"
+  },
+  "team.actionFailed": {
+    "defaultMessage": "Verzoek mislukt. {error}"
+  },
+  "team.activity": {
+    "defaultMessage": "Activiteit"
+  },
+  "team.approval": {
+    "defaultMessage": "Invoer gevraagd"
+  },
+  "team.assignment": {
+    "defaultMessage": "Opdracht"
+  },
+  "team.assistant": {
+    "defaultMessage": "Antwoord"
+  },
+  "team.attention": {
+    "defaultMessage": "Aandacht nodig ({count})"
+  },
+  "team.background": {
+    "defaultMessage": "Achtergrond"
+  },
+  "team.blocked": {
+    "defaultMessage": "Geblokkeerd"
+  },
+  "team.cancel": {
+    "defaultMessage": "Stoppen"
+  },
+  "team.cancelled": {
+    "defaultMessage": "Geannuleerd"
+  },
+  "team.close": {
+    "defaultMessage": "Agentenpaneel sluiten"
+  },
+  "team.completed": {
+    "defaultMessage": "Voltooid"
+  },
+  "team.confirm": {
+    "defaultMessage": "Agent stoppen?"
+  },
+  "team.coordinator": {
+    "defaultMessage": "Coördinator"
+  },
+  "team.created": {
+    "defaultMessage": "Aangemaakt"
+  },
+  "team.dependsOn": {
+    "defaultMessage": "Afhankelijk van"
+  },
+  "team.dock": {
+    "defaultMessage": "Agentenpaneel vastzetten"
+  },
+  "team.done": {
+    "defaultMessage": "{done} van {total} voltooid"
+  },
+  "team.error": {
+    "defaultMessage": "Fout"
+  },
+  "team.execution": {
+    "defaultMessage": "Uitvoering"
+  },
+  "team.expand": {
+    "defaultMessage": "Agentenpaneel vergroten"
+  },
+  "team.external": {
+    "defaultMessage": "Extern"
+  },
+  "team.failed": {
+    "defaultMessage": "Mislukt"
+  },
+  "team.files": {
+    "defaultMessage": "Toegewezen bestanden"
+  },
+  "team.foreground": {
+    "defaultMessage": "Voorgrond"
+  },
+  "team.instruction": {
+    "defaultMessage": "Geef deze agent een instructie…"
+  },
+  "team.interrupted": {
+    "defaultMessage": "Onderbroken"
+  },
+  "team.keep": {
+    "defaultMessage": "Doorgaan"
+  },
+  "team.latest": {
+    "defaultMessage": "Naar het laatste item"
+  },
+  "team.loading": {
+    "defaultMessage": "Activiteit laden…"
+  },
+  "team.missing": {
+    "defaultMessage": "Deze agent is niet beschikbaar."
+  },
+  "team.model": {
+    "defaultMessage": "Model"
+  },
+  "team.noActivity": {
+    "defaultMessage": "Nog geen activiteit"
+  },
+  "team.note": {
+    "defaultMessage": "Gedeelde notitie"
+  },
+  "team.open": {
+    "defaultMessage": "Agentactiviteit bekijken"
+  },
+  "team.output": {
+    "defaultMessage": "Uitvoer"
+  },
+  "team.parent": {
+    "defaultMessage": "Toegewezen door"
+  },
+  "team.prompt": {
+    "defaultMessage": "Instructies"
+  },
+  "team.queued": {
+    "defaultMessage": "In wachtrij"
+  },
+  "team.recent": {
+    "defaultMessage": "Recente activiteit weergegeven"
+  },
+  "team.reconnect": {
+    "defaultMessage": "Updates gepauzeerd"
+  },
+  "team.retry": {
+    "defaultMessage": "Opnieuw proberen"
+  },
+  "team.role": {
+    "defaultMessage": "Rol"
+  },
+  "team.running": {
+    "defaultMessage": "Actief"
+  },
+  "team.runningCount": {
+    "defaultMessage": "{count} actief"
+  },
+  "team.sent": {
+    "defaultMessage": "Instructie verzonden"
+  },
+  "team.session": {
+    "defaultMessage": "Sessie-ID"
+  },
+  "team.steer": {
+    "defaultMessage": "Instructie sturen"
+  },
+  "team.stopping": {
+    "defaultMessage": "Stopverzoek verzonden"
+  },
+  "team.title": {
+    "defaultMessage": "Agenten"
+  },
+  "team.tokens": {
+    "defaultMessage": "{count, number} tokens"
+  },
+  "team.tool": {
+    "defaultMessage": "Toolaanroep"
+  },
+  "team.toolCount": {
+    "defaultMessage": "Toolaanroepen ({count, number})"
+  },
+  "team.toolResult": {
+    "defaultMessage": "Toolresultaat"
+  },
+  "team.updated": {
+    "defaultMessage": "Laatste update"
+  },
+  "team.waiting": {
+    "defaultMessage": "Wacht"
+  },
   "telemetryConsentPrompt.description": {
     "defaultMessage": "Wil je anonieme gebruiksgegevens delen om goose beter te maken? We verzamelen nooit je gesprekken, je code of persoonlijke gegevens."
   },
@@ -4690,9 +4900,6 @@
   },
   "toolCallWithResponse.toolResultAlt": {
     "defaultMessage": "Resultaat van de tool"
-  },
-  "toolCallWithResponse.viewSubagentSession": {
-    "defaultMessage": "Sessie van de subagent bekijken"
   },
   "toolConfirmation.allowToolCallWithName": {
     "defaultMessage": "{toolName} toestaan?"

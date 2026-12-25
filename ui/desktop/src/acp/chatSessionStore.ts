@@ -32,6 +32,7 @@ type SnapshotListener = (snapshot: AcpChatSessionSnapshot) => void;
 
 interface StoreEntry extends AcpChatSessionSnapshot {
   adapter: AcpSessionNotificationAdapter;
+  evictWhenIdle: boolean;
   promptCancellationRestoreState: {
     activeRunId: string | null;
     chatState: ChatState;
@@ -45,6 +46,9 @@ interface StoreEntry extends AcpChatSessionSnapshot {
   // array (see applyAcpSessionNotification / getSnapshot).
   lastSnapshot?: AcpChatSessionSnapshot;
 }
+
+// Tool progress and stdout are transient. The actual tool results stay in the transcript.
+const MAX_LIVE_NOTIFICATIONS = 1024;
 
 const initialTokenState: TokenState = {
   inputTokens: 0,
@@ -61,6 +65,7 @@ export interface AcpChatSessionStore {
 
 export interface AcpChatSessionActions {
   deleteSnapshot(sessionId: string): void;
+  prepareForReconnect(external: boolean): void;
 
   applyAcpSessionNotification(notification: SessionNotification): AcpChatSessionSnapshot;
   applyAcpGooseSessionNotification(
@@ -93,7 +98,8 @@ export interface AcpChatSessionActions {
   setChatState(sessionId: string, chatState: ChatState): AcpChatSessionSnapshot;
   resolveUserInputRequest(
     sessionId: string,
-    userInputRequestId: string
+    userInputRequestId: string,
+    idleIfDetached?: boolean
   ): AcpChatSessionSnapshot | undefined;
 
   startPromptAttempt(sessionId: string, promptAttemptId: string): AcpChatSessionSnapshot;
@@ -137,6 +143,19 @@ function createAcpChatSessionStoreInternal(): AcpChatSessionStoreInternal {
     return snapshotFromEntry(entry);
   };
 
+  function evictIfIdle(sessionId: string, entry: StoreEntry) {
+    if (
+      entry.evictWhenIdle &&
+      !listenersBySessionId.has(sessionId) &&
+      entry.chatState === ChatState.Idle &&
+      !entry.activeRunId &&
+      !entry.activePromptAttemptId &&
+      !entry.pendingCancelPromptAttemptId
+    ) {
+      sessionsById.delete(sessionId);
+    }
+  }
+
   const subscribe: AcpChatSessionStoreInternal['subscribe'] = (sessionId, listener) => {
     const listeners = listenersBySessionId.get(sessionId) ?? new Set<SnapshotListener>();
     listeners.add(listener);
@@ -157,6 +176,13 @@ function createAcpChatSessionStoreInternal(): AcpChatSessionStoreInternal {
       currentListeners.delete(listener);
       if (currentListeners.size === 0) {
         listenersBySessionId.delete(sessionId);
+        // StrictMode can remount immediately. Drop the cache only after the last view is gone.
+        globalThis.queueMicrotask(() => {
+          const entry = sessionsById.get(sessionId);
+          if (!entry || listenersBySessionId.has(sessionId)) return;
+          entry.evictWhenIdle = true;
+          evictIfIdle(sessionId, entry);
+        });
       }
     };
   };
@@ -173,6 +199,7 @@ function createAcpChatSessionStoreInternal(): AcpChatSessionStoreInternal {
 
     const entry: StoreEntry = {
       session: undefined,
+      evictWhenIdle: false,
       messages: [],
       tokenState: { ...initialTokenState },
       notifications: [],
@@ -201,7 +228,27 @@ function createAcpChatSessionStoreInternal(): AcpChatSessionStoreInternal {
         listener(snapshot);
       }
     }
+    evictIfIdle(sessionId, entry);
     return snapshot;
+  };
+
+  const prepareForReconnect: AcpChatSessionActions['prepareForReconnect'] = (external) => {
+    for (const [sessionId, entry] of sessionsById) {
+      if (!listenersBySessionId.has(sessionId)) {
+        sessionsById.delete(sessionId);
+        continue;
+      }
+      // The old prompt promise belongs to the closed socket. The server will
+      // tell us during session/load whether its run is still active.
+      if (external) entry.activePromptAttemptId = null;
+      entry.activeRunId = null;
+      entry.pendingCancelPromptAttemptId = null;
+      entry.promptCancellationRestoreState = null;
+      entry.pendingUserInputRequestIds.clear();
+      entry.chatState = ChatState.LoadingConversation;
+      entry.progressMessage = undefined;
+      notify(sessionId, entry);
+    }
   };
 
   const setSessionMetadata: AcpChatSessionActions['setSessionMetadata'] = (sessionId, session) => {
@@ -221,14 +268,22 @@ function createAcpChatSessionStoreInternal(): AcpChatSessionStoreInternal {
 
   const finishSessionLoad: AcpChatSessionActions['finishSessionLoad'] = (sessionId, session) => {
     const entry = getOrCreateEntry(sessionId);
-    entry.session = session;
+    entry.session =
+      entry.activeRunId && session.interrupted_run
+        ? { ...session, interrupted_run: undefined }
+        : session;
     entry.sessionLoadError = undefined;
     entry.progressMessage = undefined;
     // Materialize the replayed conversation in one pass (the per-notification
     // fast path above skips message copies while loading).
     entry.messages = entry.adapter.getMessages();
     retainPendingLocalSteerMessageIds(entry);
-    entry.chatState = entry.activePromptAttemptId ? ChatState.Streaming : ChatState.Idle;
+    entry.chatState =
+      entry.pendingUserInputRequestIds.size > 0
+        ? ChatState.WaitingForUserInput
+        : entry.activePromptAttemptId || entry.activeRunId
+          ? ChatState.Streaming
+          : ChatState.Idle;
     return notify(sessionId, entry);
   };
 
@@ -280,7 +335,8 @@ function createAcpChatSessionStoreInternal(): AcpChatSessionStoreInternal {
 
   const resolveUserInputRequest: AcpChatSessionActions['resolveUserInputRequest'] = (
     sessionId,
-    userInputRequestId
+    userInputRequestId,
+    idleIfDetached = false
   ) => {
     const entry = sessionsById.get(sessionId);
     if (!entry) {
@@ -290,11 +346,12 @@ function createAcpChatSessionStoreInternal(): AcpChatSessionStoreInternal {
     entry.pendingUserInputRequestIds.delete(userInputRequestId);
 
     if (
-      entry.activePromptAttemptId &&
+      (idleIfDetached || entry.activePromptAttemptId || entry.activeRunId) &&
       entry.chatState === ChatState.WaitingForUserInput &&
       entry.pendingUserInputRequestIds.size === 0
     ) {
-      entry.chatState = ChatState.Streaming;
+      entry.chatState =
+        entry.activePromptAttemptId || entry.activeRunId ? ChatState.Streaming : ChatState.Idle;
       return notify(sessionId, entry);
     }
 
@@ -316,6 +373,9 @@ function createAcpChatSessionStoreInternal(): AcpChatSessionStoreInternal {
   ) => {
     const entry = getOrCreateEntry(sessionId);
     discardPendingLocalSteerMessages(entry);
+    if (entry.session?.interrupted_run) {
+      entry.session = { ...entry.session, interrupted_run: undefined };
+    }
     entry.activePromptAttemptId = promptAttemptId;
     entry.activeRunId = null;
     entry.pendingCancelPromptAttemptId = null;
@@ -548,6 +608,7 @@ function createAcpChatSessionStoreInternal(): AcpChatSessionStoreInternal {
     getSnapshot,
     subscribe,
     deleteSnapshot,
+    prepareForReconnect,
     setSessionMetadata,
     startSessionLoad,
     finishSessionLoad,
@@ -622,6 +683,7 @@ function storeFromInternal(store: AcpChatSessionStoreInternal): AcpChatSessionSt
 function actionsFromStore(store: AcpChatSessionStoreInternal): AcpChatSessionActions {
   return {
     deleteSnapshot: store.deleteSnapshot,
+    prepareForReconnect: store.prepareForReconnect,
     applyAcpSessionNotification: store.applyAcpSessionNotification,
     applyAcpGooseSessionNotification: store.applyAcpGooseSessionNotification,
     applyPermissionRequest: store.applyPermissionRequest,
@@ -666,7 +728,18 @@ function applyChatStateChanges(entry: StoreEntry, changes: AcpChatStateChange[])
           entry.session = { ...entry.session, name: change.name };
         }
         if (change.activeRunId !== undefined) {
+          const previousRun = entry.activeRunId;
           entry.activeRunId = change.activeRunId;
+          if (!entry.activePromptAttemptId && entry.chatState !== ChatState.LoadingConversation) {
+            if (previousRun && !change.activeRunId) {
+              entry.chatState = ChatState.Idle;
+              entry.progressMessage = undefined;
+              entry.pendingUserInputRequestIds.clear();
+              discardPendingLocalSteerMessages(entry);
+            } else if (change.activeRunId && entry.chatState === ChatState.Idle) {
+              entry.chatState = ChatState.Streaming;
+            }
+          }
         }
         break;
       case 'localSteerConfirmed':
@@ -675,7 +748,8 @@ function applyChatStateChanges(entry: StoreEntry, changes: AcpChatStateChange[])
         }
         break;
       case 'notification':
-        entry.notifications = [...entry.notifications, change.notification];
+        entry.notifications.push(change.notification);
+        if (entry.notifications.length > MAX_LIVE_NOTIFICATIONS) entry.notifications.shift();
         break;
     }
   }

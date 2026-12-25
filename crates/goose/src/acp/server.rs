@@ -114,6 +114,7 @@ mod dispatch;
 mod elicitation;
 mod extensions;
 mod fork_session;
+mod interruption;
 mod list_sessions;
 mod live_voice;
 mod load_session;
@@ -126,10 +127,13 @@ mod onboarding;
 mod prompts;
 mod providers;
 mod recipe;
+mod reconnect;
+pub(crate) use reconnect::HttpRuns;
 mod resources;
 mod schedule;
 mod slash_commands;
 mod sources;
+mod team;
 mod tool_calls;
 mod tool_notifications;
 mod tools;
@@ -325,6 +329,8 @@ pub struct AcpConnection {
     builtin_selection: AcpBuiltinSelection,
     client_mcp_host_info: OnceCell<GooseMcpHostInfo>,
     connection_id: u64,
+    http_runs: std::sync::OnceLock<Arc<HttpRuns>>,
+    transport_closed: CancellationToken,
     client_supports_acp_elicitation: OnceCell<bool>,
     client_supports_goose_custom_notifications: OnceCell<bool>,
     client_supports_recipe_param_requests: OnceCell<bool>,
@@ -343,6 +349,14 @@ pub struct AcpConnection {
 
 impl Drop for AcpConnection {
     fn drop(&mut self) {
+        if !self.transport_closed.is_cancelled() {
+            self.detach_client();
+        }
+    }
+}
+
+impl AcpConnection {
+    fn detach_client(&self) {
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             let services = Arc::clone(&self.services);
             let connection_id = self.connection_id;
@@ -1032,6 +1046,8 @@ impl AcpConnection {
             client_mcp_host_info: OnceCell::new(),
             connection_id: NEXT_CONNECTION_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             client_supports_acp_elicitation: OnceCell::new(),
+            http_runs: std::sync::OnceLock::new(),
+            transport_closed: CancellationToken::new(),
             client_supports_goose_custom_notifications: OnceCell::new(),
             client_supports_recipe_param_requests: OnceCell::new(),
             client_requests_tool_call_label_enrichment: OnceCell::new(),
@@ -1613,9 +1629,15 @@ impl AcpConnection {
             RequestPermissionRequest::new(session_id, tool_call_update, options);
         let request_id = request.request_id;
         let services = Arc::clone(&self.services);
+        let decision = self.http_decision(&target.session_id);
 
         cx.send_request(permission_request)
             .on_receiving_result(move |result| async move {
+                if let Some(decision) = decision {
+                    if result.is_err() || !decision.claim(&request_id).await {
+                        return Ok(());
+                    }
+                }
                 let permission = match result {
                     Ok(response) => outcome_to_confirmation(&response.outcome).permission,
                     Err(e) => {
@@ -2123,6 +2145,7 @@ impl AcpConnection {
         session_id: &str,
         cancel_token: &CancellationToken,
         mut stream: BoxStream<'_, Result<crate::agents::AgentEvent>>,
+        route: Option<&reconnect::LiveRun>,
     ) -> Result<AgentStreamOutcome, agent_client_protocol::Error> {
         let mut output_token_limit_reached = false;
         let mut output_limit = OutputTokenLimitTracker::default();
@@ -2140,120 +2163,149 @@ impl AcpConnection {
                 continue;
             }
 
-            match event {
-                Ok(crate::agents::AgentEvent::Message(mut message)) => {
-                    update_output_token_limit_reached(&mut output_token_limit_reached, &message);
-
-                    if !self.has_session(session_id) {
-                        return Err(agent_client_protocol::Error::invalid_params()
-                            .data(format!("Session not found: {session_id}")));
+            let event = event.map_err(|error| {
+                agent_client_protocol::Error::internal_error()
+                    .data(format!("Error in agent response stream: {error}"))
+            })?;
+            let mut delivery = match route {
+                Some(run) => Some(run.state.lock().await),
+                None => None,
+            };
+            let destination = delivery.as_ref().and_then(|state| state.client());
+            let client = destination.as_deref().unwrap_or(self);
+            let cx = client.client_cx.get().unwrap_or(cx);
+            if let Some(state) = &mut delivery {
+                if let crate::agents::AgentEvent::Message(message) = &event {
+                    if !state.observe(message) {
+                        continue;
                     }
+                }
+                if destination.is_none() || !client.has_session(session_id) {
+                    continue;
+                }
+            }
 
-                    let limit = output_limit.observe(&message);
-                    populate_output_token_limit_content(&mut message, limit);
-                    last_message_was_error = message.error_kind().is_some();
-                    for content_item in &message.content {
-                        if let MessageContent::ToolRequest(tool_request) = content_item {
-                            tool_requests.insert(tool_request.id.clone(), tool_request.clone());
-                        }
-
-                        self.handle_message_content(
-                            content_item,
+            let sent: Result<(), agent_client_protocol::Error> = async {
+                match event {
+                    crate::agents::AgentEvent::Message(mut message) => {
+                        update_output_token_limit_reached(
+                            &mut output_token_limit_reached,
                             &message,
-                            acp_session_id,
-                            &target,
-                            &tool_requests,
-                            cx,
-                        )
-                        .await?;
+                        );
 
-                        let ready_chain = match content_item {
-                            MessageContent::ToolRequest(tool_request) => {
-                                chain_tracker.record_request(tool_request.clone());
-                                None
-                            }
-                            MessageContent::ToolResponse(tool_response) => {
-                                chain_tracker.record_response(&tool_response.id)
-                            }
-                            content if breaks_consecutive_tool_calls(content) => {
-                                chain_tracker.close_current_chain()
-                            }
-                            _ => None,
-                        };
+                        if !client.has_session(session_id) {
+                            return Err(agent_client_protocol::Error::invalid_params()
+                                .data(format!("Session not found: {session_id}")));
+                        }
 
-                        if let Some(chain) = ready_chain {
-                            self.spawn_ready_chain_summary(chain, acp_session_id, cx);
+                        let limit = output_limit.observe(&message);
+                        populate_output_token_limit_content(&mut message, limit);
+                        last_message_was_error = message.error_kind().is_some();
+                        for content_item in &message.content {
+                            if let MessageContent::ToolRequest(tool_request) = content_item {
+                                tool_requests.insert(tool_request.id.clone(), tool_request.clone());
+                            }
+
+                            client
+                                .handle_message_content(
+                                    content_item,
+                                    &message,
+                                    acp_session_id,
+                                    &target,
+                                    &tool_requests,
+                                    cx,
+                                )
+                                .await?;
+
+                            let ready_chain = match content_item {
+                                MessageContent::ToolRequest(tool_request) => {
+                                    chain_tracker.record_request(tool_request.clone());
+                                    None
+                                }
+                                MessageContent::ToolResponse(tool_response) => {
+                                    chain_tracker.record_response(&tool_response.id)
+                                }
+                                content if breaks_consecutive_tool_calls(content) => {
+                                    chain_tracker.close_current_chain()
+                                }
+                                _ => None,
+                            };
+
+                            if let Some(chain) = ready_chain {
+                                client.spawn_ready_chain_summary(chain, acp_session_id, cx);
+                            }
+                        }
+                    }
+                    crate::agents::AgentEvent::McpNotification((request_id, notification)) => {
+                        if let Some(update) =
+                            tool_notifications::tool_notification_update(request_id, notification)
+                        {
+                            let tool_call_notifier = ToolCallNotifier::new(cx, acp_session_id);
+                            tool_call_notifier.send_update(update)?;
+                        }
+                    }
+                    crate::agents::AgentEvent::MessageUsage { message_id, usage } => {
+                        if client.supports_goose_custom_notifications() {
+                            cx.send_notification(GooseSessionNotification {
+                                session_id: session_id.to_string(),
+                                update: GooseSessionUpdate::MessageUsage(message_usage_update(
+                                    message_id, &usage,
+                                )),
+                            })?;
+                        }
+                    }
+                    crate::agents::AgentEvent::Usage(_) => {
+                        output_limit.reset();
+                        // Both agent loops persist usage before emitting this event. A failed
+                        // mid-turn update must not abort the turn; the end-of-turn update
+                        // still reports errors.
+                        if let Err(error) = client
+                            .send_session_usage_updates(
+                                cx,
+                                acp_session_id,
+                                session_id,
+                                &mut context_limit,
+                            )
+                            .await
+                        {
+                            warn!(session_id, ?error, "Failed to send mid-turn usage update");
+                        }
+                    }
+                    crate::agents::AgentEvent::HistoryReplaced(_) => {
+                        output_limit.reset();
+                        if let Err(error) = client
+                            .send_session_usage_updates(
+                                cx,
+                                acp_session_id,
+                                session_id,
+                                &mut context_limit,
+                            )
+                            .await
+                        {
+                            warn!(
+                                session_id,
+                                ?error,
+                                "Failed to send post-compaction usage update"
+                            );
+                        }
+                        if client.supports_goose_custom_notifications() {
+                            cx.send_notification(GooseSessionNotification {
+                                session_id: session_id.to_string(),
+                                update: GooseSessionUpdate::StatusMessage(StatusMessageUpdate {
+                                    status: StatusMessage::Notice {
+                                        message: "Context compacted — earlier messages archived"
+                                            .to_string(),
+                                    },
+                                }),
+                            })?;
                         }
                     }
                 }
-                Ok(crate::agents::AgentEvent::McpNotification((request_id, notification))) => {
-                    if let Some(update) =
-                        tool_notifications::tool_notification_update(request_id, notification)
-                    {
-                        let tool_call_notifier = ToolCallNotifier::new(cx, acp_session_id);
-                        tool_call_notifier.send_update(update)?;
-                    }
-                }
-                Ok(crate::agents::AgentEvent::MessageUsage { message_id, usage }) => {
-                    if self.supports_goose_custom_notifications() {
-                        cx.send_notification(GooseSessionNotification {
-                            session_id: session_id.to_string(),
-                            update: GooseSessionUpdate::MessageUsage(message_usage_update(
-                                message_id, &usage,
-                            )),
-                        })?;
-                    }
-                }
-                Ok(crate::agents::AgentEvent::Usage(_)) => {
-                    output_limit.reset();
-                    // Both agent loops persist usage before emitting this event. A failed
-                    // mid-turn update must not abort the turn; the end-of-turn update
-                    // still reports errors.
-                    if let Err(error) = self
-                        .send_session_usage_updates(
-                            cx,
-                            acp_session_id,
-                            session_id,
-                            &mut context_limit,
-                        )
-                        .await
-                    {
-                        warn!(session_id, ?error, "Failed to send mid-turn usage update");
-                    }
-                }
-                Ok(crate::agents::AgentEvent::HistoryReplaced(_)) => {
-                    output_limit.reset();
-                    if let Err(error) = self
-                        .send_session_usage_updates(
-                            cx,
-                            acp_session_id,
-                            session_id,
-                            &mut context_limit,
-                        )
-                        .await
-                    {
-                        warn!(
-                            session_id,
-                            ?error,
-                            "Failed to send post-compaction usage update"
-                        );
-                    }
-                    if self.supports_goose_custom_notifications() {
-                        cx.send_notification(GooseSessionNotification {
-                            session_id: session_id.to_string(),
-                            update: GooseSessionUpdate::StatusMessage(StatusMessageUpdate {
-                                status: StatusMessage::Notice {
-                                    message: "Context compacted — earlier messages archived"
-                                        .to_string(),
-                                },
-                            }),
-                        })?;
-                    }
-                }
-                Err(error) => {
-                    return Err(agent_client_protocol::Error::internal_error()
-                        .data(format!("Error in agent response stream: {error}")));
-                }
+                Ok(())
+            }
+            .await;
+            if route.is_none() {
+                sent?;
             }
         }
 
@@ -2282,7 +2334,15 @@ impl AcpConnection {
                 }
             }
             if let Some(chain) = chain_tracker.close_current_chain() {
-                self.spawn_ready_chain_summary(chain, acp_session_id, cx);
+                if let Some(run) = route {
+                    if let Some(client) = run.state.lock().await.client() {
+                        if let Some(cx) = client.client_cx.get() {
+                            client.spawn_ready_chain_summary(chain, acp_session_id, cx);
+                        }
+                    }
+                } else {
+                    self.spawn_ready_chain_summary(chain, acp_session_id, cx);
+                }
             }
         }
 
@@ -2301,9 +2361,34 @@ impl AcpConnection {
     }
 
     async fn on_prompt(
-        &self,
+        self: &Arc<Self>,
         cx: &ConnectionTo<Client>,
         args: PromptRequest,
+    ) -> Result<PromptResponse, agent_client_protocol::Error> {
+        if let Some(registry) = self
+            .http_runs
+            .get()
+            .filter(|_| reconnect::requested(args.meta.as_ref()))
+        {
+            let registry = registry.clone();
+            let connection = self.clone();
+            let cx = cx.clone();
+            // Dropping the transport's waiter drops only the JoinHandle. The run
+            // still owns its cancellation token and performs the usual cleanup.
+            return tokio::spawn(async move {
+                connection.execute_prompt(&cx, args, Some(registry)).await
+            })
+            .await
+            .internal_err()?;
+        }
+        self.execute_prompt(cx, args, None).await
+    }
+
+    async fn execute_prompt(
+        self: &Arc<Self>,
+        cx: &ConnectionTo<Client>,
+        args: PromptRequest,
+        registry: Option<Arc<HttpRuns>>,
     ) -> Result<PromptResponse, agent_client_protocol::Error> {
         // The ACP session_id IS the thread ID.
         let session_id = args.session_id.0.to_string();
@@ -2318,6 +2403,7 @@ impl AcpConnection {
                 .await?;
         }
 
+        let route = registry.map(|runs| runs.start(&session_id, &run_id, self));
         // Frees the run if this future is dropped mid-prompt (e.g. the roaming
         // connection carrying it is revoked or lost); a normal completion's
         // explicit clear wins and makes the guard's cleanup a no-op.
@@ -2334,18 +2420,31 @@ impl AcpConnection {
             return Ok(PromptResponse::new(StopReason::Cancelled));
         }
 
+        let marker = route.as_ref().map(|run| run.marker());
+        if let Some(marker) = &marker {
+            self.services
+                .session_manager
+                .set_extension_state(&session_id, marker)
+                .await
+                .internal_err()?;
+        }
+
         if let Err(error) = Self::send_active_run_update(cx, &args.session_id, Some(&run_id)) {
-            self.clear_active_run(&session_id, &run_id).await;
-            return Err(error);
+            if route.is_none() {
+                self.clear_active_run(&session_id, &run_id).await;
+                return Err(error);
+            }
         }
 
         if let Err(error) = self
             .send_local_inference_progress_update(cx, &args.session_id, &session_id)
             .await
         {
-            self.clear_active_run(&session_id, &run_id).await;
-            let _ = Self::send_active_run_update(cx, &args.session_id, None);
-            return Err(error);
+            if route.is_none() {
+                self.clear_active_run(&session_id, &run_id).await;
+                let _ = Self::send_active_run_update(cx, &args.session_id, None);
+                return Err(error);
+            }
         }
 
         let user_message = Self::convert_acp_prompt_to_message(&args.prompt);
@@ -2366,23 +2465,37 @@ impl AcpConnection {
             .reply(user_message, session_config, Some(cancel_token.clone()));
         #[cfg(feature = "otel")]
         let reply = opentelemetry::context::FutureExt::with_context(reply, trace_cx.clone());
-        let stream = match reply.await {
-            Ok(stream) => stream,
-            Err(error) => {
-                self.clear_active_run(&session_id, &run_id).await;
-                let _ = Self::send_active_run_update(cx, &args.session_id, None);
-                return Err(agent_client_protocol::Error::internal_error()
-                    .data(format!("Error getting agent reply: {error}")));
+        let stream_result = match reply.await {
+            Ok(stream) => {
+                let forward = self.forward_agent_stream(
+                    cx,
+                    &args.session_id,
+                    &session_id,
+                    &cancel_token,
+                    stream,
+                    route.as_deref(),
+                );
+                #[cfg(feature = "otel")]
+                let forward = opentelemetry::context::FutureExt::with_context(forward, trace_cx);
+                forward.await
             }
+            Err(error) => Err(agent_client_protocol::Error::internal_error()
+                .data(format!("Error getting agent reply: {error}"))),
         };
-        let forward =
-            self.forward_agent_stream(cx, &args.session_id, &session_id, &cancel_token, stream);
-        #[cfg(feature = "otel")]
-        let forward = opentelemetry::context::FutureExt::with_context(forward, trace_cx);
-        let stream_result = forward.await;
+        if let Some(marker) = &marker {
+            marker.clear(&self.services.session_manager).await;
+        }
+        let delivery = match route.as_ref() {
+            Some(run) => Some(run.state.lock().await),
+            None => None,
+        };
+        let destination = delivery.as_ref().and_then(|state| state.client());
+        let client = destination.as_deref().unwrap_or(self);
+        let cx = client.client_cx.get().unwrap_or(cx);
         self.clear_active_run(&session_id, &run_id).await;
         Self::send_active_run_update(cx, &args.session_id, None)?;
-        let usage_result = self
+        drop(delivery);
+        let usage_result = client
             .send_session_usage_updates(cx, &args.session_id, &session_id, &mut None)
             .await;
         let outcome = stream_result?;
@@ -2408,6 +2521,7 @@ impl AcpConnection {
             );
         }
 
+        self.require_run_client(&req.session_id).await?;
         let active_run_id = self
             .require_active_run(&req.session_id, &req.expected_run_id)
             .await?;
@@ -2447,6 +2561,7 @@ impl AcpConnection {
         debug!(?args, "cancel request");
 
         let session_id = args.session_id.0.to_string();
+        self.require_run_client(&session_id).await?;
         let token = self.runs().agent_cancel_token(&session_id);
 
         if let Some(token) = token {
@@ -2738,6 +2853,8 @@ impl agent_client_protocol::ConnectTo<Client> for LazyAcpConnection {
         client: impl agent_client_protocol::ConnectTo<SacpAgent>,
     ) -> std::result::Result<(), agent_client_protocol::Error> {
         let connection = self.server.create_connection().await.internal_err()?;
+        let _ = connection.http_runs.set(self.server.http_runs.clone());
+        let _lease = reconnect::HttpLease(connection.clone());
         let handler = AcpConnectionHandler { connection };
         SacpAgent
             .builder()
@@ -3865,7 +3982,7 @@ print(\"hello, world\")
         assert_eq!(error.code, agent_client_protocol::ErrorCode::InternalError);
     }
 
-    async fn effort_update_server(root: &Path) -> (Arc<AcpConnection>, Session) {
+    pub(super) async fn isolated_server(root: &Path) -> (Arc<AcpConnection>, Session) {
         let services = StateMachineServices::with_config(acp_services_config(
             Arc::new(SessionManager::new(root.to_path_buf())),
             root.to_path_buf(),
@@ -3894,7 +4011,7 @@ print(\"hello, world\")
             .session_manager
             .create_session(
                 root.to_path_buf(),
-                "Effort update test".to_string(),
+                "Isolated server test".to_string(),
                 SessionType::Acp,
                 GooseMode::Auto,
             )
@@ -3903,7 +4020,7 @@ print(\"hello, world\")
         (server, session)
     }
 
-    async fn with_effort_updates_forwarded<F>(
+    pub(super) async fn with_client_notifications<F>(
         server: Arc<AcpConnection>,
         session_id: &str,
         scenario: impl FnOnce(mpsc::UnboundedReceiver<SessionNotification>) -> F + Send,
@@ -3945,7 +4062,7 @@ print(\"hello, world\")
 
         SacpAgent
             .builder()
-            .name("effort-update-test")
+            .name("notification-test")
             .connect_with(
                 ByteStreams::new(server_write.compat_write(), server_read.compat()),
                 async move |cx: ConnectionTo<Client>| {
@@ -3999,7 +4116,7 @@ print(\"hello, world\")
     #[tokio::test]
     async fn asynchronous_provider_effort_update_is_forwarded_to_client() {
         let root = tempfile::tempdir().unwrap();
-        let (server, session) = effort_update_server(root.path()).await;
+        let (server, session) = isolated_server(root.path()).await;
         let provider = Arc::new(AsyncEffortProvider::new());
         server
             .services
@@ -4014,7 +4131,7 @@ print(\"hello, world\")
             .unwrap();
 
         let session_id = &session.id;
-        with_effort_updates_forwarded(server, session_id, |mut notifications| async move {
+        with_client_notifications(server, session_id, |mut notifications| async move {
             provider.update("xhigh", &["default", "high", "xhigh"]);
 
             let (current, _) = forwarded_thinking_effort(&mut notifications, session_id).await;
@@ -4038,7 +4155,7 @@ print(\"hello, world\")
         }
 
         let root = tempfile::tempdir().unwrap();
-        let (server, session) = effort_update_server(root.path()).await;
+        let (server, session) = isolated_server(root.path()).await;
         let (changes_effort, gate) = tokio::sync::oneshot::channel();
         let (_mock, outgoing, incoming) = MockAgent {
             config_options: vec![effort_option(&["default", "high"])],
@@ -4094,7 +4211,7 @@ print(\"hello, world\")
             .unwrap();
 
         let session_id = &session.id;
-        with_effort_updates_forwarded(server, session_id, |mut notifications| async move {
+        with_client_notifications(server, session_id, |mut notifications| async move {
             let mut turn = agent
                 .agent
                 .prompt(&Message::user().with_text("think harder"))

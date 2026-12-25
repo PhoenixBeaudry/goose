@@ -287,6 +287,88 @@ export const zSetSessionSystemPromptRequest_unstable = z.object({
 });
 
 /**
+ * Inspect descendants of an open session, optionally including one worker's recent activity.
+ */
+export const zGetAgentTeamRequest_unstable = z.object({
+    sessionId: z.string(),
+    workerId: z.string().nullish()
+});
+
+export const zAgentWorkerStatus = z.enum([
+    'queued',
+    'blocked',
+    'running',
+    'waiting',
+    'completed',
+    'failed',
+    'cancelled',
+    'interrupted'
+]);
+
+export const zAgentWorker = z.object({
+    id: z.string(),
+    parentId: z.string(),
+    title: z.string(),
+    role: z.string(),
+    acceptance: z.string(),
+    background: z.boolean(),
+    external: z.boolean(),
+    status: zAgentWorkerStatus,
+    provider: z.string(),
+    model: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+    tokens: z.int().gte(0),
+    toolCount: z.int().gte(0),
+    activeTool: z.string().nullish(),
+    result: z.string().nullish(),
+    note: z.string().nullish(),
+    dependsOn: z.array(z.string()),
+    files: z.array(z.string()),
+    canCancel: z.boolean(),
+    canSteer: z.boolean()
+});
+
+export const zAgentActivityKind = z.enum([
+    'user',
+    'assistant',
+    'tool',
+    'result',
+    'error',
+    'approval'
+]);
+
+/**
+ * User-visible text only. Binary content, private reasoning and tool metadata are excluded.
+ */
+export const zAgentActivity = z.object({
+    id: z.string(),
+    kind: zAgentActivityKind,
+    text: z.string(),
+    timestamp: z.string(),
+    toolName: z.string().nullish(),
+    toolCallId: z.string().nullish()
+});
+
+export const zGetAgentTeamResponse_unstable = z.object({
+    workers: z.array(zAgentWorker),
+    activity: z.array(zAgentActivity),
+    truncated: z.boolean()
+});
+
+export const zAgentControlAction = z.enum(['cancel', 'steer']);
+
+/**
+ * Send a control action to a managed descendant of the open session.
+ */
+export const zControlAgentRequest_unstable = z.object({
+    sessionId: z.string(),
+    workerId: z.string(),
+    action: zAgentControlAction,
+    instruction: z.string().nullish()
+});
+
+/**
  * The sender or recipient of messages and data in a conversation.
  */
 export const zRole = z.union([
@@ -2398,6 +2480,8 @@ export const zExtRequest = z.object({
             zAppsDeleteRequest_unstable,
             zUpdateWorkingDirRequest_unstable,
             zSetSessionSystemPromptRequest_unstable,
+            zGetAgentTeamRequest_unstable,
+            zControlAgentRequest_unstable,
             zSteerSessionRequest_unstable,
             zLiveVoiceAvailabilityRequest_unstable,
             zLiveVoiceStartRequest_unstable,
@@ -2517,6 +2601,7 @@ export const zExtResponse = z.union([
                 zAppsExportResponse_unstable,
                 zAppsImportResponse_unstable,
                 zAppsDeleteResponse_unstable,
+                zGetAgentTeamResponse_unstable,
                 zSteerSessionResponse_unstable,
                 zLiveVoiceAvailabilityResponse_unstable,
                 zLiveVoiceStartResponse_unstable,

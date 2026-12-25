@@ -101,18 +101,6 @@ impl StateMachineServices {
                 })
             }
         };
-        let persisted = session
-            .conversation
-            .clone()
-            .unwrap_or_else(Conversation::empty);
-        let auto_compaction_pending = crate::context_mgmt::check_if_compaction_needed(
-            provider.as_ref(),
-            &persisted,
-            None,
-            &session,
-        )
-        .await?;
-
         let (session, lease) = self.current_session_snapshot(&session).await?;
         let code_execution_active = {
             #[cfg(feature = "code-mode")]
@@ -126,14 +114,20 @@ impl StateMachineServices {
         };
         let tool_snapshot = Arc::new(std::sync::Mutex::new(Some(Arc::new(lease))));
 
-        let mut next_messages = session
-            .conversation
-            .clone()
-            .unwrap_or_else(Conversation::empty)
-            .into_iter()
-            .collect::<Vec<_>>();
+        let empty = Conversation::empty();
+        let persisted = session.conversation.as_ref().unwrap_or(&empty);
+        let mut next_messages = persisted.messages().clone();
         next_messages.push(Message::user().with_text(NEXT_PROMPT_STAND_IN));
         let next_conversation = Conversation::new_unvalidated(next_messages);
+        let auto_compaction_pending = oi_kit_agent::compaction::proactive_compaction_tokens(
+            &session,
+            &next_conversation,
+            &crate::context_mgmt::GooseTokenEstimator,
+            context_limit,
+            self.compaction_threshold(context_limit, &model_config),
+        )
+        .await?
+        .is_some();
         let machine = self
             .create_state_machine_with_lease(
                 provider.clone(),
@@ -147,6 +141,7 @@ impl StateMachineServices {
                 CancellationToken::new(),
                 self.runtime.steer_queue(session_id),
                 tool_snapshot,
+                crate::agents::orchestration::team(self, session_id, None),
             )
             .await?;
         let input = machine
@@ -176,7 +171,7 @@ impl StateMachineServices {
             system_prompt = modify_system_prompt_for_tool_json(&system_prompt, &tools);
         }
 
-        let mut messages = next_request_messages(&persisted);
+        let mut messages = next_request_messages(persisted);
         // The prompt that will follow is unknown, but the turn-context event
         // appended after it is not.
         messages.extend(turn_context);

@@ -433,6 +433,14 @@ pub struct SessionNameUpdate {
     pub user_set_name: bool,
 }
 
+#[derive(sqlx::FromRow)]
+pub(crate) struct WorkerSummary {
+    #[sqlx(flatten)]
+    pub session: Session,
+    pub tool_count: i64,
+    pub ledger_tokens: i64,
+}
+
 impl SessionManager {
     pub fn new(data_dir: PathBuf) -> Self {
         Self {
@@ -483,6 +491,72 @@ impl SessionManager {
 
     pub async fn get_session(&self, id: &str, include_messages: bool) -> Result<Session> {
         self.storage.get_session(id, include_messages).await
+    }
+
+    pub(crate) async fn child_sessions(&self, parent_id: &str) -> Result<Vec<Session>> {
+        Ok(sqlx::query_as::<_, Session>(
+            "SELECT * FROM sessions WHERE parent_session_id = ? AND session_type = ?
+             ORDER BY created_at, id",
+        )
+        .bind(parent_id)
+        .bind(SessionType::SubAgent.to_string())
+        .fetch_all(self.storage.pool().await?)
+        .await?)
+    }
+
+    /// The same worker can be viewed from its own session or an ancestor. UNION also
+    /// terminates on malformed cycles in imported sessions. Never cross a non-worker edge.
+    pub(crate) async fn worker_summaries(
+        &self,
+        root_id: &str,
+        selected_id: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<WorkerSummary>> {
+        Ok(sqlx::query_as::<_, WorkerSummary>(
+            r#"
+            WITH RECURSIVE tree(id) AS (
+                SELECT id FROM sessions WHERE id = ?1
+                UNION
+                SELECT s.id FROM sessions s JOIN tree t ON s.parent_session_id = t.id
+                WHERE s.session_type = ?2
+            ), page AS (
+                SELECT s.id FROM sessions s JOIN tree t ON s.id = t.id
+                WHERE s.session_type = ?2
+                ORDER BY s.id IS ?3 DESC, s.created_at DESC, s.id DESC LIMIT ?4
+            )
+            SELECT s.*,
+                (SELECT COUNT(*) FROM messages m, json_each(m.content_json) c
+                 WHERE m.session_id = s.id AND m.role = 'assistant'
+                   AND COALESCE(json_extract(m.metadata_json, '$.userVisible'), 1) != 0
+                   AND json_extract(c.value, '$.type') = 'toolRequest') AS tool_count,
+                (SELECT COALESCE(SUM(u.total_tokens), 0) FROM usage_ledger u
+                 WHERE u.session_id = s.id) AS ledger_tokens
+            FROM page p JOIN sessions s ON s.id = p.id
+            ORDER BY s.created_at, s.id
+            "#,
+        )
+        .bind(root_id)
+        .bind(SessionType::SubAgent.to_string())
+        .bind(selected_id)
+        .bind(limit)
+        .fetch_all(self.storage.pool().await?)
+        .await?)
+    }
+
+    pub(crate) async fn recent_worker_messages(
+        &self,
+        id: &str,
+        limit: i64,
+    ) -> Result<Vec<Message>> {
+        let rows = sqlx::query_as::<_, StoredMessage>(
+            "SELECT role, content_json, created_timestamp, metadata_json, message_id
+             FROM messages WHERE session_id = ? ORDER BY created_timestamp DESC, id DESC LIMIT ?",
+        )
+        .bind(id)
+        .bind(limit)
+        .fetch_all(self.storage.pool().await?)
+        .await?;
+        decode_messages(rows.into_iter().rev())
     }
 
     pub fn update(&self, id: &str) -> SessionUpdateBuilder<'_> {
@@ -785,6 +859,22 @@ impl SessionManager {
             .await
     }
 
+    /// A delayed cleanup must not erase state written by a subsequent task.
+    pub(crate) async fn remove_extension_state_if<S: ExtensionState + PartialEq>(
+        &self,
+        session_id: &str,
+        expected: &S,
+    ) -> Result<()> {
+        self.storage
+            .update_json_column(session_id, "extension_data", |data: &mut ExtensionData| {
+                if S::from_extension_data(data).as_ref() == Some(expected) {
+                    data.extension_states
+                        .remove(&format!("{}.{}", S::EXTENSION_NAME, S::VERSION));
+                }
+            })
+            .await
+    }
+
     pub async fn set_extension_value(
         &self,
         session_id: &str,
@@ -859,13 +949,35 @@ pub(crate) fn role_to_string(role: &Role) -> &'static str {
     }
 }
 
-fn message_timestamp_to_datetime(timestamp: i64) -> Option<DateTime<Utc>> {
+pub(crate) fn message_timestamp_to_datetime(timestamp: i64) -> Option<DateTime<Utc>> {
     let timestamp = if timestamp > MILLISECOND_TIMESTAMP_THRESHOLD {
         timestamp / 1000
     } else {
         timestamp
     };
     Utc.timestamp_opt(timestamp, 0).single()
+}
+
+type StoredMessage = (String, String, i64, Option<String>, Option<String>);
+
+fn decode_messages(rows: impl IntoIterator<Item = StoredMessage>) -> Result<Vec<Message>> {
+    let mut messages = Vec::new();
+    for (role, content, timestamp, metadata, id) in rows {
+        let role = match role.as_str() {
+            "user" => Role::User,
+            "assistant" => Role::Assistant,
+            _ => continue,
+        };
+        let mut message = Message::new(role, timestamp, serde_json::from_str(&content)?);
+        message.metadata = metadata
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default();
+        if let Some(id) = id {
+            message = message.with_id(id);
+        }
+        messages.push(message);
+    }
+    Ok(messages)
 }
 
 fn normalized_message_timestamp_sql(column: &str) -> String {
@@ -2196,7 +2308,7 @@ impl SessionStorage {
 
     async fn get_conversation(&self, session_id: &str) -> Result<Conversation> {
         let pool = self.pool().await?;
-        let rows = sqlx::query_as::<_, (String, String, i64, Option<String>, Option<String>)>(
+        let rows = sqlx::query_as::<_, StoredMessage>(
             // Order by created_timestamp, then by id to break ties. created_timestamp is in seconds,
             // so messages created in the same second (e.g., tool request and response) need to
             // maintain their insertion order via the auto-increment id.
@@ -2206,30 +2318,7 @@ impl SessionStorage {
             .fetch_all(pool)
             .await?;
 
-        let mut messages = Vec::new();
-        for (role_str, content_json, created_timestamp, metadata_json, message_id) in
-            rows.into_iter()
-        {
-            let role = match role_str.as_str() {
-                "user" => Role::User,
-                "assistant" => Role::Assistant,
-                _ => continue,
-            };
-
-            let content = serde_json::from_str(&content_json)?;
-            let metadata = metadata_json
-                .and_then(|json| serde_json::from_str(&json).ok())
-                .unwrap_or_default();
-
-            let mut message = Message::new(role, created_timestamp, content);
-            message.metadata = metadata;
-            if let Some(id) = message_id {
-                message = message.with_id(id);
-            }
-            messages.push(message);
-        }
-
-        Ok(Conversation::new_unvalidated(messages))
+        Ok(Conversation::new_unvalidated(decode_messages(rows)?))
     }
 
     async fn add_message(&self, session_id: &str, message: &Message) -> Result<()> {

@@ -6,6 +6,8 @@ import type { View } from '../utils/navigationUtils';
 import Stop from './ui/Stop';
 import { Attach, Close, Microphone } from './icons';
 import { ChatState } from '../types/chatState';
+import type { InterruptedRun } from '../types/session';
+import { InterruptedRunNotice } from './InterruptedRunNotice';
 import debounce from 'lodash/debounce';
 import { LocalMessageStorage } from '../utils/localMessageStorage';
 import { DirSwitcher } from './bottom_menu/DirSwitcher';
@@ -14,7 +16,7 @@ import ModelsBottomBar from './settings/models/bottom_bar/ModelsBottomBar';
 import { BottomMenuExtensionSelection } from './bottom_menu/BottomMenuExtensionSelection';
 import { cn } from '../utils';
 import { useModelAndProvider } from './ModelAndProviderContext';
-import { acpListProviderModels } from '../acp/providers';
+import { useModelContextLimit } from '../hooks/useModelContextLimit';
 import { useAudioRecorder } from '../hooks/useAudioRecorder';
 import { useFocusOnTyping } from '../hooks/useFocusOnTyping';
 import { toastError } from '../toasts';
@@ -30,12 +32,10 @@ import { detectInterruption } from '../utils/interruptionDetector';
 import { DiagnosticsModal } from './ui/Diagnostics';
 import type { Message } from '../types/message';
 import { getInitialWorkingDir } from '../utils/workingDir';
-import { getPredefinedModelsFromEnv } from './settings/models/predefinedModelsUtils';
 import { trackFileAttached, trackVoiceDictation, trackDiagnosticsOpened } from '../utils/analytics';
 import { getNavigationShortcutText } from '../utils/keyboardShortcuts';
 import { UserInput, ImageData } from '../types/message';
 import { compressImageDataUrl } from '../utils/conversionUtils';
-import { fetchCanonicalModelInfo } from '../utils/canonical';
 import { getTextDirection } from '../utils/textDirection';
 import { defineMessages, useIntl } from '../i18n';
 import TurndownService from 'turndown';
@@ -90,8 +90,6 @@ const removeQueuedMessage = (messages: QueuedMessage[], messageId: string): Queu
   messages.filter((msg) => msg.id !== messageId);
 
 const MAX_IMAGES_PER_MESSAGE = 10;
-
-const TOKEN_LIMIT_DEFAULT = 128000; // used before a session has a backend-resolved limit
 
 // Manual compact trigger message - must match backend constant
 const MANUAL_COMPACT_TRIGGER = '/compact';
@@ -185,6 +183,7 @@ interface ChatInputProps {
   setView: (view: View) => void;
   totalTokens?: number;
   contextLimit?: number;
+  interruptedRun?: InterruptedRun;
   accumulatedInputTokens?: number;
   accumulatedOutputTokens?: number;
   accumulatedCost?: number | null;
@@ -225,6 +224,7 @@ export default function ChatInput({
   setView,
   totalTokens,
   contextLimit,
+  interruptedRun,
   accumulatedInputTokens,
   accumulatedOutputTokens,
   accumulatedCost,
@@ -319,11 +319,7 @@ export default function ChatInput({
     null
   ) as React.RefObject<HTMLDivElement>;
   const intl = useIntl();
-  const {
-    getCurrentModelAndProvider,
-    currentModel: configModel,
-    currentProvider: configProvider,
-  } = useModelAndProvider();
+  const { currentModel: configModel, currentProvider: configProvider } = useModelAndProvider();
 
   // Local override for when the user changes the model in the modal,
   // before the session object is re-fetched from the backend.
@@ -347,7 +343,8 @@ export default function ChatInput({
       setModelOverride(null);
     }
   }, [sessionModel, sessionProvider, configModel, configProvider, sessionId, modelOverride]);
-  const [tokenLimit, setTokenLimit] = useState<number>(TOKEN_LIMIT_DEFAULT);
+  const previewLimit = useModelContextLimit(sessionId ? null : effectiveProvider, effectiveModel);
+  const tokenLimit = (sessionId ? contextLimit : previewLimit) ?? 0;
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [contextXrayOpen, setContextXrayOpen] = useState(false);
   const [workingDirOverride, setWorkingDirOverride] = useState<string | null>(null);
@@ -402,6 +399,14 @@ export default function ChatInput({
     };
   }, [lastInterruption]); // Include lastInterruption in dependency array
 
+  useEffect(() => {
+    if (interruptedRun && queuedMessages.length) {
+      pauseRemainingQueue();
+      clearPendingSendAfterStop();
+      setLastInterruption(null);
+    }
+  }, [interruptedRun, queuedMessages.length, pauseRemainingQueue, clearPendingSendAfterStop]);
+
   // Queue processing
   useEffect(() => {
     const becameAvailable = wasSubmissionBusyRef.current && !isSubmissionBusy;
@@ -409,6 +414,7 @@ export default function ChatInput({
     const hasSendNowInFlight = sendNowInFlightMessageIdsRef.current.size > 0;
 
     if (
+      !interruptedRun &&
       (becameAvailable || (becameUnblocked && !isSubmissionBusy)) &&
       !queueProcessingBlocked &&
       !hasSendNowInFlight &&
@@ -467,6 +473,7 @@ export default function ChatInput({
     wasQueueProcessingBlockedRef.current = queueProcessingBlocked;
   }, [
     isSubmissionBusy,
+    interruptedRun,
     queueProcessingBlocked,
     queuedMessages,
     handleSubmit,
@@ -615,76 +622,6 @@ export default function ChatInput({
   }, [textAreaRef]);
 
   useFocusOnTyping(textAreaRef, !isRecording);
-
-  // Load providers and get current model's token limit
-  const loadProviderDetails = async () => {
-    try {
-      if (sessionId) {
-        setTokenLimit(0);
-        return;
-      }
-
-      // Use effective model/provider (includes overrides from in-session model changes),
-      // fall back to config defaults
-      let model = effectiveModel;
-      let provider = effectiveProvider;
-      if (!model || !provider) {
-        const configModelAndProvider = await getCurrentModelAndProvider();
-        model = configModelAndProvider.model;
-        provider = configModelAndProvider.provider;
-      }
-      if (!model || !provider) {
-        return;
-      }
-
-      // Priority 1: Check predefined models from environment
-      const predefinedModels = getPredefinedModelsFromEnv();
-      const predefinedModel = predefinedModels.find((m) => m.name === model);
-      if (predefinedModel?.context_limit) {
-        setTokenLimit(predefinedModel.context_limit);
-        return;
-      }
-
-      // Priority 2: Check canonical model info (source of truth)
-      const canonicalInfo = await fetchCanonicalModelInfo(provider, model);
-      if (canonicalInfo?.contextLimit) {
-        setTokenLimit(canonicalInfo.contextLimit);
-        return;
-      }
-
-      const inventory = await acpListProviderModels(provider);
-      const contextLimit = inventory.find((entry) => entry.id === model)?.contextLimit;
-      if (contextLimit) {
-        setTokenLimit(contextLimit);
-        return;
-      }
-
-      // Use default if nothing else found
-      setTokenLimit(TOKEN_LIMIT_DEFAULT);
-    } catch (err) {
-      console.error('Error loading providers or token limit:', err);
-      // Set default limit on error
-      setTokenLimit(TOKEN_LIMIT_DEFAULT);
-    }
-  };
-
-  // Initial load and refresh when model changes (effective model includes overrides,
-  // config model is the fallback for Hub/no-session contexts)
-  useEffect(() => {
-    loadProviderDetails();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveModel, effectiveProvider, configModel, configProvider, sessionId]);
-
-  useEffect(() => {
-    if (contextLimit === undefined) {
-      if (sessionId) {
-        setTokenLimit(0);
-      }
-      return;
-    }
-
-    setTokenLimit(contextLimit);
-  }, [contextLimit, sessionId]);
 
   // Cleanup effect for component unmount - prevent memory leaks
   useEffect(() => {
@@ -1473,6 +1410,19 @@ export default function ChatInput({
         onChange={handleFileInputChange}
         style={{ display: 'none' }}
       />
+      {interruptedRun && !isSubmissionBusy && (
+        <InterruptedRunNotice
+          run={interruptedRun}
+          onDraft={
+            displayValue.trim()
+              ? undefined
+              : (text) => {
+                  applyInputValue(text);
+                  textAreaRef.current?.focus();
+                }
+          }
+        />
+      )}
       {/* Message Queue Display */}
       {queuedMessages.length > 0 && (
         <MessageQueue
@@ -1485,7 +1435,7 @@ export default function ChatInput({
           onTriggerQueueProcessing={handleResumeQueue}
           editingMessageIdRef={editingMessageIdRef}
           sendingMessageIds={sendNowInFlightMessageIds}
-          isPaused={queuePausedRef.current}
+          isPaused={!!interruptedRun || queuePausedRef.current}
           className="border-b border-border-primary"
         />
       )}

@@ -1,4 +1,5 @@
 import { AppEvents } from '../constants/events';
+import { AgentLink } from './team/TeamWorkspace';
 import { ToolIconWithStatus, ToolCallStatus } from './ToolCallStatusIndicator';
 import { getToolCallIcon } from '../utils/toolIconMapping';
 import React, { useEffect, useRef, useState } from 'react';
@@ -14,7 +15,7 @@ import {
 } from '../types/message';
 import { cn, snakeToTitleCase } from '../utils';
 import { escapeBidiControls } from '../utils/textDirection';
-import { ChevronRight, ExternalLink } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { TooltipWrapper } from './settings/providers/subcomponents/buttons/TooltipWrapper';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { ContentBlock } from '../types/message';
@@ -26,10 +27,6 @@ import { defineMessages, useIntl } from '../i18n';
 type LoadingStatus = 'loading' | 'success' | 'error';
 
 const i18n = defineMessages({
-  viewSubagentSession: {
-    id: 'toolCallWithResponse.viewSubagentSession',
-    defaultMessage: 'View subagent session',
-  },
   toolDetails: {
     id: 'toolCallWithResponse.toolDetails',
     defaultMessage: 'Tool Details',
@@ -257,6 +254,7 @@ export default function ToolCallWithResponse({
   const hasMcpAppResourceURI = Boolean(resultWithMeta?.value?._meta?.ui?.resourceUri);
 
   const shouldShowMcpContent = !isPendingApproval;
+  const workerId = getSubagentSessionId(toolResponse, notifications);
 
   const showInlineApproval = isPendingApproval && confirmationContent && sessionId;
   const approvedPath = toolCall.name === 'write' ? confirmationContent?.arguments.path : undefined;
@@ -284,6 +282,7 @@ export default function ToolCallWithResponse({
             isStreamingMessage,
           }}
         />
+        {workerId && <AgentLink workerId={workerId} />}
         {/* Inline approval UI */}
         {showInlineApproval && (
           <div className="border-t border-amber-500/30">
@@ -520,7 +519,6 @@ function ToolCallView({
   notifications,
   isStreamingMessage = false,
 }: ToolCallViewProps) {
-  const intl = useIntl();
   const [responseStyle, setResponseStyle] = useState<string>('concise');
 
   useEffect(() => {
@@ -740,28 +738,6 @@ function ToolCallView({
           ))}
         </>
       )}
-
-      {(() => {
-        if (loadingStatus === 'loading') return null;
-        const subagentSessionId = getSubagentSessionId(toolResponse, notifications);
-        if (!subagentSessionId) return null;
-        return (
-          <div className="border-t border-border-primary">
-            <button
-              onClick={() => {
-                window.electron.createChatWindow({
-                  resumeSessionId: subagentSessionId,
-                  viewType: 'pair',
-                });
-              }}
-              className="w-full flex items-center gap-2 px-4 py-2 text-xs text-text-secondary hover:text-text-primary hover:bg-background-secondary transition-colors cursor-pointer"
-            >
-              <ExternalLink className="w-3 h-3 flex-shrink-0" />
-              <span>{intl.formatMessage(i18n.viewSubagentSession)}</span>
-            </button>
-          </div>
-        );
-      })()}
     </ToolCallExpandable>
   );
 }

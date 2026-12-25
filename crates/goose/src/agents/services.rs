@@ -18,6 +18,7 @@ use crate::agents::extension::{ExtensionConfig, ExtensionError, ExtensionResult}
 use crate::agents::extension_manager::{
     client_context, ExtensionManager, ExtensionMutation, ExtensionSet,
 };
+use crate::agents::orchestration::{team, Team, Workers};
 use crate::agents::platform_extensions::{PlatformExtensionContext, PlatformExtensions};
 use crate::agents::provider_manager::{provider_name_for, Backend, ProviderManager};
 use crate::agents::session_runtime::{Attachment, SessionRuntime};
@@ -29,7 +30,6 @@ use crate::agents::state_machine::{
 use crate::agents::state_machine_builder::{
     build_agent_state_machine, build_state_machine, StateMachineConfig,
 };
-use crate::agents::subagent_handler::ForegroundSubagentRunner;
 use crate::agents::tool_execution::ToolCallResult;
 use crate::agents::tool_snapshot::ToolSnapshot;
 use crate::agents::types::{
@@ -131,8 +131,8 @@ pub struct TurnSettings {
     pub tool_pair_summarization: bool,
     pub defer_tools: bool,
     pub always_load_tools: Vec<String>,
-    pub compaction_threshold: f64,
-    pub compaction_token_limit: usize,
+    /// An embedding host may override the automatic per-model policy.
+    pub compaction_threshold: Option<f64>,
     pub standalone_compaction: bool,
     /// `None` derives it from the context limit.
     pub tool_call_cutoff: Option<usize>,
@@ -171,12 +171,7 @@ impl TurnSettings {
                 .filter(|name| !name.is_empty())
                 .map(str::to_string)
                 .collect(),
-            compaction_threshold: config
-                .get_param::<f64>("GOOSE_AUTO_COMPACT_THRESHOLD")
-                .unwrap_or(crate::context_mgmt::DEFAULT_COMPACTION_THRESHOLD),
-            compaction_token_limit: config
-                .get_param::<usize>("GOOSE_AUTO_COMPACT_TOKEN_LIMIT")
-                .unwrap_or(crate::context_mgmt::DEFAULT_AUTO_COMPACT_TOKEN_LIMIT),
+            compaction_threshold: None,
             standalone_compaction: config
                 .get_param::<bool>("GOOSE_STANDALONE_COMPACTION")
                 .unwrap_or(false),
@@ -343,6 +338,7 @@ pub struct StateMachineServices {
     pub goose_platform: GoosePlatform,
     pub disable_session_naming: bool,
     pub runtime: SessionRuntime,
+    pub(super) workers: Workers,
 
     pub extension_manager: Arc<ExtensionManager>,
     pub platform_extensions: PlatformExtensions,
@@ -476,8 +472,12 @@ impl StateMachineServices {
                 Err(_) => false,
             },
         };
+        let restricted = super::orchestration::task(session).is_some_and(|plan| plan.restricted());
         let extensions = selection(session)
             .into_iter()
+            .filter(|config| {
+                !restricted || matches!(config.name().as_str(), "developer" | "summon")
+            })
             .filter(|config| !self.is_extension_disabled(config))
             .filter(|config| {
                 !(provider_runs_tool_loop
@@ -602,6 +602,7 @@ impl StateMachineServices {
             goose_platform: config.goose_platform,
             disable_session_naming: config.disable_session_naming,
             runtime: SessionRuntime::new(config.max_sessions),
+            workers: Workers::default(),
             hook_manager: config.hooks.unwrap_or_else(|| {
                 crate::hooks::HookManager::load(std::env::current_dir().ok().as_deref())
             }),
@@ -801,7 +802,7 @@ impl StateMachineServices {
     }
 
     /// Never builds the backend, so the question does not start an agent.
-    async fn runs_on_agent(&self, session: &Session) -> bool {
+    pub(super) async fn runs_on_agent(&self, session: &Session) -> bool {
         match self.providers.pinned(session).await {
             Some(backend) => matches!(backend, Backend::Agent(_)),
             None => match provider_name_for(session) {
@@ -840,11 +841,16 @@ impl StateMachineServices {
         session_id: &str,
         extension_name: Option<String>,
     ) -> Result<Vec<Tool>> {
-        let lease = self.current_tools(session_id).await?;
-        Ok(match extension_name {
+        let session = self.session_manager.get_session(session_id, false).await?;
+        let lease = self.session_tools(&session).await?;
+        let mut tools = match extension_name {
             Some(name) => lease.tools_for(&name).await,
             None => lease.tools().await,
-        })
+        };
+        if let Some(plan) = super::orchestration::task(&session) {
+            tools.retain(|tool| plan.permits(&tool.name));
+        }
+        Ok(tools)
     }
 
     pub async fn submit_tool_confirmation(
@@ -948,6 +954,20 @@ impl StateMachineServices {
         false
     }
 
+    pub(super) fn compaction_threshold(
+        &self,
+        context_limit: usize,
+        model_config: &oi_kit_providers::model::ModelConfig,
+    ) -> f64 {
+        self.turn_settings
+            .as_ref()
+            .and_then(|settings| settings.compaction_threshold)
+            .unwrap_or_else(|| {
+                crate::context_mgmt::auto_compact_threshold(context_limit, model_config.max_tokens)
+            })
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn create_state_machine(
         self: &Arc<Self>,
         provider: Arc<dyn Provider>,
@@ -956,6 +976,7 @@ impl StateMachineServices {
         session_config: SessionConfig,
         cancel: CancellationToken,
         steer_queue: SteerQueue,
+        workers: Team,
     ) -> Result<StateMachine<'_, Session, GooseEffect>> {
         let tool_snapshot = self
             .runtime
@@ -970,6 +991,7 @@ impl StateMachineServices {
             cancel,
             steer_queue,
             tool_snapshot,
+            workers,
         )
         .await
     }
@@ -984,17 +1006,14 @@ impl StateMachineServices {
         cancel: CancellationToken,
         steer_queue: SteerQueue,
         tool_snapshot: Arc<StdMutex<Option<Arc<ToolSnapshot>>>>,
+        workers: Team,
     ) -> Result<StateMachine<'_, Session, GooseEffect>> {
         let settings = match &self.turn_settings {
             Some(settings) => settings.clone(),
             None => TurnSettings::from_config(provider.as_ref(), &model_config),
         };
         let max_turns = session_config.max_turns.unwrap_or(settings.max_turns);
-        let compaction_threshold = crate::context_mgmt::capped_compaction_threshold(
-            settings.compaction_threshold,
-            settings.compaction_token_limit,
-            context_limit,
-        );
+        let compaction_threshold = self.compaction_threshold(context_limit, &model_config);
         let tool_call_cutoff = settings.tool_call_cutoff.unwrap_or_else(|| {
             crate::context_mgmt::compute_tool_call_cutoff(context_limit, compaction_threshold)
         });
@@ -1015,7 +1034,7 @@ impl StateMachineServices {
             tool_inspection_manager: &self.tool_inspection_manager,
             hook_manager: self.hook_manager.clone(),
             steer_queue,
-            subagent_runner: ForegroundSubagentRunner::new(Arc::clone(self)),
+            workers,
             retry_timeout: settings.retry_timeout,
             on_failure_timeout: settings.on_failure_timeout,
             stop_hook_block_cap: settings.stop_hook_block_cap,
@@ -1270,6 +1289,8 @@ impl StateMachineServices {
             turn_guard: Some(turn_guard),
             cancel: cancel.clone(),
         };
+        let (tx, mut worker_events) = mpsc::unbounded_channel();
+        let workers = team(self, &session_id, Some(tx));
         let events = async_stream::try_stream! {
             let mut turn_end = turn_end;
             let turn_guard = turn_end.turn_guard.as_ref().expect("held until the turn ends");
@@ -1277,7 +1298,7 @@ impl StateMachineServices {
             loop {
                 if run {
                     let mut stream = services
-                        .run_machine(session_config.clone(), cancel.clone())
+                        .run_machine(session_config.clone(), cancel.clone(), workers.clone())
                         .await?;
                     // An agent is answered while its turn runs, so its cards are not
                     // something to wait for and run the machine again.
@@ -1313,13 +1334,29 @@ impl StateMachineServices {
             turn_guard.state().clear_confirmations();
             turn_end.finish().await;
         };
-        crate::session_context::with_session_id_stream(Some(session_id), Box::pin(events))
+        // Keep forwarding child approvals during inference and while the parent
+        // is itself suspended for a decision.
+        let merged = async_stream::stream! {
+            tokio::pin!(events);
+            loop {
+                tokio::select! {
+                    biased;
+                    Some(event) = worker_events.recv() => yield Ok(event),
+                    next = events.next() => match next {
+                        Some(event) => yield event,
+                        None => break,
+                    },
+                }
+            }
+        };
+        crate::session_context::with_session_id_stream(Some(session_id), Box::pin(merged))
     }
 
     async fn run_machine(
         self: &Arc<Self>,
         session_config: SessionConfig,
         cancel: CancellationToken,
+        workers: Team,
     ) -> Result<BoxStream<'_, Result<AgentEvent>>> {
         let session_manager = self.session_manager.clone();
         let session_id = session_config.id.clone();
@@ -1366,6 +1403,7 @@ impl StateMachineServices {
                     session_config,
                     cancel.clone(),
                     steer_queue,
+                    workers,
                 )
                 .await?
             }

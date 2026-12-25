@@ -75,9 +75,10 @@ async fn effective_trigger_and_agent_execution_follow_the_current_model() -> Res
         ("GOOSE_DISABLE_SESSION_NAMING", Some("true")),
     ]);
     let config = Config::global();
-    assert_eq!(auto_compact_threshold(1_000_000), 0.225);
-    assert_eq!(auto_compact_threshold(200_000), 0.8);
-    assert_eq!(auto_compact_threshold(0), 0.8);
+    // Legacy desktop preferences must not pin subsequent models to this limit.
+    config.set_param("GOOSE_AUTO_COMPACT_THRESHOLD", 0.2)?;
+    config.set_param("GOOSE_AUTO_COMPACT_TOKEN_LIMIT", 225_000)?;
+    assert_eq!(auto_compact_threshold(0, None), 0.8);
 
     let services = StateMachineServices::with_config(StateMachineServicesConfig::cli());
     let session = services
@@ -90,39 +91,47 @@ async fn effective_trigger_and_agent_execution_follow_the_current_model() -> Res
         )
         .await?;
 
-    for (percentage, cap, context, trigger) in [
-        (0.8_f64, 225_000, 1_000_000, 225_000),
-        (0.8, 225_000, 200_000, 160_000),
-        (0.8, 225_000, 1_000_000, 225_000),
-        (0.2, 225_000, 1_000_000, 200_000),
-        (0.8, 900_000, 1_000_000, 800_000),
+    for (context, output, trigger) in [
+        (1_000_000, None, 800_000_i64),
+        (200_000, Some(4_096), 160_000),
+        (128_000, Some(32_000), 96_000),
+        (32_000, Some(32_000), 16_000),
+        (1_000_000, Some(64_000), 800_000),
     ] {
-        config.set_param("GOOSE_AUTO_COMPACT_THRESHOLD", percentage)?;
-        config.set_param("GOOSE_AUTO_COMPACT_TOKEN_LIMIT", cap)?;
         assert_eq!(
-            auto_compact_threshold(context),
-            percentage.min(cap as f64 / context as f64)
+            auto_compact_threshold(context, output),
+            trigger as f64 / context as f64
         );
         for (tokens, expected) in [(trigger - 1, false), (trigger, false), (trigger + 1, true)] {
-            verify_reply(&services, &session.id, context, tokens, expected).await?;
-        }
-    }
-
-    for disabled in [0.0, -0.1, 1.0] {
-        config.set_param("GOOSE_AUTO_COMPACT_THRESHOLD", disabled)?;
-        config.set_param("GOOSE_AUTO_COMPACT_TOKEN_LIMIT", 225_000)?;
-        for context in [1_000_000, 200_000] {
-            assert_eq!(auto_compact_threshold(context), disabled);
-            verify_reply(&services, &session.id, context, 900_000, false).await?;
+            verify_reply(&services, &session.id, context, output, tokens, expected).await?;
         }
     }
     Ok(())
+}
+
+#[test]
+fn process_overrides_remain_explicit() {
+    for (ratio, cap, expected) in [
+        (Some("0.7"), None, 0.7),
+        (None, Some("225000"), 0.225),
+        (Some("0.2"), Some("225000"), 0.2),
+        (Some("1"), Some("225000"), 1.0),
+        (Some("0"), Some("225000"), 0.0),
+        (Some("NaN"), Some("0"), 0.8),
+    ] {
+        let _env = env_lock::lock_env([
+            ("GOOSE_AUTO_COMPACT_THRESHOLD", ratio),
+            ("GOOSE_AUTO_COMPACT_TOKEN_LIMIT", cap),
+        ]);
+        assert_eq!(auto_compact_threshold(1_000_000, None), expected);
+    }
 }
 
 async fn verify_reply(
     services: &Arc<StateMachineServices>,
     session_id: &str,
     context: usize,
+    output: Option<i32>,
     tokens: i64,
     expected_compaction: bool,
 ) -> Result<()> {
@@ -130,7 +139,7 @@ async fn verify_reply(
     services
         .update_provider(
             provider.clone(),
-            ModelConfig::new(context.to_string()),
+            ModelConfig::new(context.to_string()).with_max_tokens(output),
             session_id,
         )
         .await?;

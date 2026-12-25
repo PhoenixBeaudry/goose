@@ -1,4 +1,31 @@
 {
+  "agentQuestion.answer": {
+    "defaultMessage": "आपका जवाब"
+  },
+  "agentQuestion.answered": {
+    "defaultMessage": "जवाब दिया गया"
+  },
+  "agentQuestion.custom": {
+    "defaultMessage": "अपना जवाब लिखें…"
+  },
+  "agentQuestion.external": {
+    "defaultMessage": "बाहरी बैकएंड"
+  },
+  "agentQuestion.recommended": {
+    "defaultMessage": "सुझाया गया"
+  },
+  "agentQuestion.respond": {
+    "defaultMessage": "सवाल का जवाब दें"
+  },
+  "agentQuestion.send": {
+    "defaultMessage": "जवाब भेजें"
+  },
+  "agentQuestion.skip": {
+    "defaultMessage": "छोड़ें"
+  },
+  "agentQuestion.skipped": {
+    "defaultMessage": "छोड़ दिया गया"
+  },
   "announcementModal.gotIt": {
     "defaultMessage": "समझ गया!"
   },
@@ -1534,6 +1561,24 @@
   },
   "instructionsEditor.title": {
     "defaultMessage": "अनुदेश संपादक"
+  },
+  "interruptedRun.advice": {
+    "defaultMessage": "सहेजी गई प्रगति सुरक्षित है। आगे बढ़ने से पहले देखें कि क्या पूरा हुआ है।"
+  },
+  "interruptedRun.draft": {
+    "defaultMessage": "आगे का मसौदा बनाएँ"
+  },
+  "interruptedRun.oom": {
+    "defaultMessage": "सर्वर की मेमोरी खत्म हो गई।"
+  },
+  "interruptedRun.prompt": {
+    "defaultMessage": "सहेजी गई प्रगति और मौजूदा फ़ाइलें जाँचें। केवल अधूरा काम आगे बढ़ाएँ। बाहरी प्रभाव वाली किसी भी कार्रवाई को दोहराने से पहले पूछें।"
+  },
+  "interruptedRun.restart": {
+    "defaultMessage": "सर्वर फिर से शुरू हुआ।"
+  },
+  "interruptedRun.unknown": {
+    "defaultMessage": "काम अचानक रुक गया।"
   },
   "jsonSchemaEditor.cancel": {
     "defaultMessage": "रद्द करें"
@@ -3803,6 +3848,9 @@
   "sessions.close": {
     "defaultMessage": "बंद करें"
   },
+  "sessions.delete.busy": {
+    "defaultMessage": "यह चैट हटाने से पहले सक्रिय कार्य रोकें।"
+  },
   "sessions.delete.message": {
     "defaultMessage": "क्या आप वाकई सत्र \"{name}\" हटाना चाहते हैं? इस कार्रवाई को वापस नहीं किया जा सकता।"
   },
@@ -3889,6 +3937,9 @@
   },
   "sessions.toast.updated": {
     "defaultMessage": "सत्र विवरण सफलतापूर्वक अपडेट किया गया"
+  },
+  "settings.agentLoop.operations.contextCompaction.capacity": {
+    "defaultMessage": "{count, number} टोकन"
   },
   "settings.appearance.description": {
     "defaultMessage": "कॉन्फ़िगर करें कि goose आपके सिस्टम पर कैसे दिखाई देता है"
@@ -4262,12 +4313,6 @@
   "subRecipeModal.subtitle": {
     "defaultMessage": "ऐसी सबरेसिपी कॉन्फ़िगर करें जिसे रेसिपी निष्पादन के दौरान टूल की तरह कॉल किया जा सके"
   },
-  "subagentSessionNotice.loadLatestProgress": {
-    "defaultMessage": "नवीनतम प्रगति लोड करें"
-  },
-  "subagentSessionNotice.notice": {
-    "defaultMessage": "सबएजेंट की प्रगति यहाँ लाइव नहीं दिखाई जाती।"
-  },
   "switchModelModal.backToModelList": {
     "defaultMessage": "मॉडल सूची पर वापस जाएँ"
   },
@@ -4391,6 +4436,177 @@
   "switchModelModal.useOtherProvider": {
     "defaultMessage": "अन्य प्रदाता का उपयोग करें"
   },
+  "team.acceptance": {
+    "defaultMessage": "स्वीकृति के मानदंड"
+  },
+  "team.actionFailed": {
+    "defaultMessage": "अनुरोध विफल रहा। {error}"
+  },
+  "team.activity": {
+    "defaultMessage": "गतिविधि"
+  },
+  "team.approval": {
+    "defaultMessage": "जानकारी माँगी गई"
+  },
+  "team.assignment": {
+    "defaultMessage": "कार्य"
+  },
+  "team.assistant": {
+    "defaultMessage": "जवाब"
+  },
+  "team.attention": {
+    "defaultMessage": "ध्यान दें ({count})"
+  },
+  "team.background": {
+    "defaultMessage": "पृष्ठभूमि"
+  },
+  "team.blocked": {
+    "defaultMessage": "अवरुद्ध"
+  },
+  "team.cancel": {
+    "defaultMessage": "रोकें"
+  },
+  "team.cancelled": {
+    "defaultMessage": "रद्द"
+  },
+  "team.close": {
+    "defaultMessage": "एजेंट पैनल बंद करें"
+  },
+  "team.completed": {
+    "defaultMessage": "पूरा हुआ"
+  },
+  "team.confirm": {
+    "defaultMessage": "एजेंट को रोकें?"
+  },
+  "team.coordinator": {
+    "defaultMessage": "समन्वयक"
+  },
+  "team.created": {
+    "defaultMessage": "बनाया गया"
+  },
+  "team.dependsOn": {
+    "defaultMessage": "निर्भरता"
+  },
+  "team.dock": {
+    "defaultMessage": "एजेंट पैनल को किनारे पर लगाएँ"
+  },
+  "team.done": {
+    "defaultMessage": "{total} में से {done} पूरे"
+  },
+  "team.error": {
+    "defaultMessage": "त्रुटि"
+  },
+  "team.execution": {
+    "defaultMessage": "निष्पादन"
+  },
+  "team.expand": {
+    "defaultMessage": "एजेंट पैनल बड़ा करें"
+  },
+  "team.external": {
+    "defaultMessage": "बाहरी"
+  },
+  "team.failed": {
+    "defaultMessage": "विफल"
+  },
+  "team.files": {
+    "defaultMessage": "सौंपी गई फ़ाइलें"
+  },
+  "team.foreground": {
+    "defaultMessage": "अग्रभूमि"
+  },
+  "team.instruction": {
+    "defaultMessage": "इस एजेंट को निर्देश दें…"
+  },
+  "team.interrupted": {
+    "defaultMessage": "बाधित"
+  },
+  "team.keep": {
+    "defaultMessage": "चलने दें"
+  },
+  "team.latest": {
+    "defaultMessage": "नवीनतम पर जाएँ"
+  },
+  "team.loading": {
+    "defaultMessage": "गतिविधि लोड हो रही है…"
+  },
+  "team.missing": {
+    "defaultMessage": "यह एजेंट उपलब्ध नहीं है।"
+  },
+  "team.model": {
+    "defaultMessage": "मॉडल"
+  },
+  "team.noActivity": {
+    "defaultMessage": "अभी तक कोई गतिविधि नहीं"
+  },
+  "team.note": {
+    "defaultMessage": "साझा नोट"
+  },
+  "team.open": {
+    "defaultMessage": "एजेंट की गतिविधि देखें"
+  },
+  "team.output": {
+    "defaultMessage": "आउटपुट"
+  },
+  "team.parent": {
+    "defaultMessage": "कार्य सौंपने वाला"
+  },
+  "team.prompt": {
+    "defaultMessage": "निर्देश"
+  },
+  "team.queued": {
+    "defaultMessage": "कतार में"
+  },
+  "team.recent": {
+    "defaultMessage": "हाल की गतिविधि दिखाई जा रही है"
+  },
+  "team.reconnect": {
+    "defaultMessage": "अपडेट रुके हुए हैं"
+  },
+  "team.retry": {
+    "defaultMessage": "फिर कोशिश करें"
+  },
+  "team.role": {
+    "defaultMessage": "भूमिका"
+  },
+  "team.running": {
+    "defaultMessage": "सक्रिय"
+  },
+  "team.runningCount": {
+    "defaultMessage": "{count} सक्रिय"
+  },
+  "team.sent": {
+    "defaultMessage": "निर्देश भेजे गए"
+  },
+  "team.session": {
+    "defaultMessage": "सत्र आईडी"
+  },
+  "team.steer": {
+    "defaultMessage": "निर्देश भेजें"
+  },
+  "team.stopping": {
+    "defaultMessage": "रोकने का अनुरोध किया गया"
+  },
+  "team.title": {
+    "defaultMessage": "एजेंट"
+  },
+  "team.tokens": {
+    "defaultMessage": "{count, number} टोकन"
+  },
+  "team.tool": {
+    "defaultMessage": "टूल कॉल"
+  },
+  "team.toolCount": {
+    "defaultMessage": "{count, number} टूल कॉल"
+  },
+  "team.toolResult": {
+    "defaultMessage": "टूल का परिणाम"
+  },
+  "team.updated": {
+    "defaultMessage": "आखिरी अपडेट"
+  },
+  "team.waiting": {
+    "defaultMessage": "प्रतीक्षा में"
+  },
   "telemetryConsentPrompt.description": {
     "defaultMessage": "क्या आप goose को बेहतर बनाने में सहायता के लिए अनाम उपयोग डेटा साझा करना चाहेंगे? हम कभी भी आपकी बातचीत, कोड या व्यक्तिगत डेटा एकत्र नहीं करते हैं।"
   },
@@ -4495,9 +4711,6 @@
   },
   "toolCallWithResponse.toolResultAlt": {
     "defaultMessage": "उपकरण परिणाम"
-  },
-  "toolCallWithResponse.viewSubagentSession": {
-    "defaultMessage": "सबएजेंट सत्र देखें"
   },
   "toolConfirmation.allowToolCallWithName": {
     "defaultMessage": "{toolName} को अनुमति दें?"
@@ -4740,7 +4953,7 @@
     "defaultMessage": "ब्लॉक सीमा"
   },
   "settings.agentLoop.operations.contextCompaction.description": {
-    "defaultMessage": "कॉन्टेक्स्ट विंडो भरने से पहले बातचीत के इतिहास का सारांश बनाता है।"
+    "defaultMessage": "हर मॉडल की संदर्भ विंडो के अनुसार पुराने संदेशों का सारांश अपने आप बनाता है और जवाब के लिए जगह छोड़ता है।"
   },
   "settings.agentLoop.operations.contextCompaction.title": {
     "defaultMessage": "कॉन्टेक्स्ट संक्षेपण"
@@ -4783,12 +4996,6 @@
   },
   "settings.agentLoop.operations.stopHooks.title": {
     "defaultMessage": "स्टॉप हुक"
-  },
-  "settings.agentLoop.operations.threshold.label": {
-    "defaultMessage": "थ्रेशोल्ड %"
-  },
-  "settings.agentLoop.operations.tokenLimit.label": {
-    "defaultMessage": "टोकन सीमा"
   },
   "settings.agentLoop.operations.toolPairCompaction.description": {
     "defaultMessage": "कॉन्टेक्स्ट बचाने के लिए पुराने टूल अनुरोधों और उत्तरों का सारांश बनाता है। खाली छोड़ने पर कटऑफ स्वचालित होता है।"

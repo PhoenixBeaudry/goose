@@ -1,13 +1,18 @@
+mod acp_worker;
+
+pub(crate) use acp_worker::configure_acp_worker;
+
 use crate::{
     agents::{
-        state_machine::messages_since_kickoff, AgentEvent, SessionConfig, StateMachineServices,
+        orchestration::external_allowed, state_machine::messages_since_kickoff, AgentEvent,
+        SessionConfig, StateMachineServices,
     },
     conversation::message::{ActionRequiredData, Message, MessageContent},
     prompt_template::render_template,
     session::extension_data::{EnabledExtensionsState, ExtensionState},
     session::{Session, SessionManager, SessionType},
 };
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, ensure, Result};
 use futures::stream::BoxStream;
 use futures::StreamExt;
 use oi_kit_agent::final_output::FinalOutputTool;
@@ -39,42 +44,56 @@ pub(crate) async fn prepare_subagent(
         .recipe
         .as_ref()
         .ok_or_else(|| anyhow!("Subagent {session_id} has no saved recipe"))?;
-    let max_turns = recipe
-        .settings
-        .as_ref()
-        .and_then(|settings| settings.max_turns)
-        .ok_or_else(|| anyhow!("Subagent {session_id} has no saved turn limit"))?;
     let provider_name = session
         .provider_name
         .as_deref()
         .ok_or_else(|| anyhow!("Subagent {session_id} has no saved provider"))?;
+    let selection =
+        <EnabledExtensionsState as ExtensionState>::from_extension_data(&session.extension_data)
+            .ok_or_else(|| anyhow!("Subagent {session_id} has no saved extension selection"))?;
+    let is_acp = acp_worker::schema(&session.extension_data).is_some();
+    let max_turns = if is_acp {
+        ensure!(
+            external_allowed(provider_name),
+            "ACP worker provider {provider_name} is not enabled in GOOSE_TEAM_ACP_PROVIDERS"
+        );
+        ensure!(
+            selection.extensions.is_empty(),
+            "ACP workers cannot use Goose extensions"
+        );
+        None
+    } else {
+        let limit = recipe
+            .settings
+            .as_ref()
+            .and_then(|settings| settings.max_turns)
+            .ok_or_else(|| anyhow!("Subagent {session_id} has no saved turn limit"))?;
+        Some(u32::try_from(limit)?)
+    };
     let model_config = session
         .model_config
         .as_ref()
         .ok_or_else(|| anyhow!("Subagent {session_id} has no saved model"))?;
-    session
-        .extension_data
-        .get_extension_state(
-            EnabledExtensionsState::EXTENSION_NAME,
-            EnabledExtensionsState::VERSION,
-        )
-        .ok_or_else(|| anyhow!("Subagent {session_id} has no saved extension selection"))?;
-
+    ensure!(
+        services.runs_on_agent(session).await == is_acp,
+        "Saved worker type does not match the backend for {provider_name}"
+    );
     services
         .switch_provider(session_id, provider_name, model_config.clone())
         .await?;
-
-    let subagent_prompt = build_subagent_prompt(services, max_turns, session_id).await?;
-    services
-        .session_manager
-        .update(session_id)
-        .system_prompt_override(Some(subagent_prompt))
-        .apply()
-        .await?;
+    if let Some(limit) = max_turns {
+        let subagent_prompt = build_subagent_prompt(services, limit as usize, session_id).await?;
+        services
+            .session_manager
+            .update(session_id)
+            .system_prompt_override(Some(subagent_prompt))
+            .apply()
+            .await?;
+    }
     Ok(SessionConfig {
         id: session_id.to_string(),
         schedule_id: None,
-        max_turns: Some(max_turns as u32),
+        max_turns,
     })
 }
 
@@ -121,15 +140,19 @@ impl ForegroundSubagentRunner {
             .run_subagent_turn(session_config, cancel)
             .await?;
         while let Some(event) = events.next().await {
-            if let AgentEvent::Message(message) = event? {
-                if asks_for_a_decision(&message) {
-                    let _ = to_parent.send(forwarded(
-                        message,
-                        parent_id,
-                        &subagent.id,
-                        self.session_manager(),
-                    ));
+            match event? {
+                AgentEvent::Message(message) => {
+                    self.services.observe_worker(&subagent.id, &message);
+                    if asks_for_a_decision(&message) {
+                        let card =
+                            forwarded(message, parent_id, &subagent.id, self.session_manager())?;
+                        to_parent.send(card).map_err(|_| {
+                            anyhow!("Coordinator disconnected while awaiting a decision")
+                        })?;
+                    }
                 }
+                AgentEvent::Usage(usage) => self.services.record_worker_usage(&subagent.id, &usage),
+                _ => {}
             }
         }
         Ok(())
@@ -153,12 +176,9 @@ impl ForegroundSubagentRunner {
             Ok(subagent) => subagent,
             Err(error) => return SubagentOutcome::Failed(error.to_string()),
         };
-        let conversation = subagent.conversation.as_ref();
-        let latest_turn = conversation
-            .and_then(|conversation| messages_since_kickoff(conversation).ok())
-            .unwrap_or_default();
-        if let Some(output) = FinalOutputTool::successful_output(latest_turn) {
-            return SubagentOutcome::Completed(output);
+        let outcome = worker_outcome(&subagent);
+        if matches!(outcome, SubagentOutcome::Completed(_)) {
+            return outcome;
         }
         if stopped {
             return SubagentOutcome::Cancelled;
@@ -166,7 +186,29 @@ impl ForegroundSubagentRunner {
         if let Err(error) = run_result {
             return SubagentOutcome::Failed(error.to_string());
         }
-        SubagentOutcome::Failed(failure_reason(latest_turn))
+        outcome
+    }
+}
+
+fn worker_outcome(subagent: &Session) -> SubagentOutcome {
+    let latest_turn = subagent
+        .conversation
+        .as_ref()
+        .and_then(|conversation| messages_since_kickoff(conversation).ok())
+        .unwrap_or_default();
+    if let Some(schema) = acp_worker::schema(&subagent.extension_data) {
+        return acp_worker::outcome(schema, latest_turn);
+    }
+    match FinalOutputTool::successful_output(latest_turn) {
+        Some(output) => SubagentOutcome::Completed(output),
+        None => SubagentOutcome::Failed(failure_reason(latest_turn)),
+    }
+}
+
+pub(crate) fn worker_output(subagent: &Session) -> Option<String> {
+    match worker_outcome(subagent) {
+        SubagentOutcome::Completed(output) => Some(output),
+        _ => None,
     }
 }
 
@@ -227,19 +269,21 @@ fn forwarded(
     parent_id: &str,
     subagent_id: &str,
     session_manager: &SessionManager,
-) -> Message {
+) -> Result<Message> {
+    let requests = session_manager.action_required();
     for content in &mut message.content {
         if let MessageContent::ActionRequired(action) = content {
             if let ActionRequiredData::ToolConfirmation { id, .. }
             | ActionRequiredData::Elicitation { id, .. } = &mut action.data
             {
-                *id = session_manager
-                    .action_required()
-                    .forward(parent_id, subagent_id, id);
+                // A nested worker may already have forwarded this request. Route
+                // every ancestor's answer directly to the originating session.
+                let (origin, request) = requests.answered_request(subagent_id, id)?;
+                *id = requests.forward(parent_id, &origin, &request);
             }
         }
     }
-    message
+    Ok(message)
 }
 
 fn asks_for_a_decision(message: &Message) -> bool {
@@ -306,10 +350,59 @@ mod tests {
 
     use futures::StreamExt;
 
-    use super::{failure_reason, spawn_run};
-    use crate::conversation::message::{Message, MessageErrorKind};
+    use super::{failure_reason, forwarded, spawn_run};
+    use crate::conversation::message::{
+        ActionRequiredData, Message, MessageContent, MessageErrorKind,
+    };
+    use crate::session::SessionManager;
     use oi_kit_agent::subagent::{SubagentOutcome, SubagentUpdate};
     use tokio::sync::{mpsc, oneshot};
+
+    #[test]
+    fn nested_approval_ids_resolve_directly_to_the_originating_worker() {
+        let data = tempfile::tempdir().unwrap();
+        let sessions = SessionManager::new(data.path().to_path_buf());
+        let requests = sessions.action_required();
+        let nested = |leaf: &str| {
+            let card = Message::assistant()
+                .with_action_required("same-id", "read".into(), Default::default(), None)
+                .with_content(MessageContent::action_required_elicitation(
+                    "question",
+                    "Which file?".into(),
+                    serde_json::json!({"type": "object"}),
+                ));
+            let child = forwarded(card, "middle", leaf, &sessions).unwrap();
+            let root = forwarded(child, "root", "middle", &sessions).unwrap();
+            let ActionRequiredData::ToolConfirmation { id, .. } =
+                &root.content[0].as_action_required().unwrap().data
+            else {
+                panic!("expected tool confirmation");
+            };
+            let ActionRequiredData::Elicitation { id: question, .. } =
+                &root.content[1].as_action_required().unwrap().data
+            else {
+                panic!("expected elicitation");
+            };
+            assert_eq!(
+                requests.answered_request("root", question).unwrap(),
+                (leaf.to_owned(), "question".to_owned())
+            );
+            id.clone()
+        };
+        let first = nested("one");
+        let second = nested("two");
+        assert_ne!(first, second);
+        assert!(requests.answered_request("unrelated", &first).is_err());
+        for (id, leaf) in [(&first, "one"), (&second, "two")] {
+            assert_eq!(
+                requests.answered_request("root", id).unwrap(),
+                (leaf.to_owned(), "same-id".to_owned())
+            );
+        }
+        requests.forget_forwarded_from("one");
+        assert!(!requests.is_forwarded(&first));
+        assert!(requests.is_forwarded(&second));
+    }
 
     #[tokio::test]
     async fn dropping_a_started_run_aborts_its_task() {

@@ -23,6 +23,7 @@ import type {
   ConfigUpsertRequest_unstable,
   ContextReportRequest_unstable,
   ContextReportResponse_unstable,
+  ControlAgentRequest_unstable,
   CreateScheduleRequest_unstable,
   CreateScheduleResponse_unstable,
   CreateSourceRequest_unstable,
@@ -63,6 +64,8 @@ import type {
   ExportSessionResponse_unstable,
   ExportSourceRequest_unstable,
   ExportSourceResponse_unstable,
+  GetAgentTeamRequest_unstable,
+  GetAgentTeamResponse_unstable,
   GetConfigExtensionsRequest_unstable,
   GetConfigExtensionsResponse_unstable,
   GetPromptRequest_unstable,
@@ -217,6 +220,7 @@ import {
   zEncodeRecipeResponse_unstable,
   zExportSessionResponse_unstable,
   zExportSourceResponse_unstable,
+  zGetAgentTeamResponse_unstable,
   zGetConfigExtensionsResponse_unstable,
   zGetPromptResponse_unstable,
   zGetSessionExtensionsResponse_unstable,
@@ -380,6 +384,21 @@ export class GooseExtClient {
       "_goose/unstable/session/system-prompt/set",
       params,
     );
+  }
+
+  async sessionTeam_unstable(
+    params: GetAgentTeamRequest_unstable,
+  ): Promise<GetAgentTeamResponse_unstable> {
+    const raw = await this.conn.request("_goose/unstable/session/team", params);
+    return zGetAgentTeamResponse_unstable.parse(
+      raw,
+    ) as GetAgentTeamResponse_unstable;
+  }
+
+  async sessionTeamControl_unstable(
+    params: ControlAgentRequest_unstable,
+  ): Promise<void> {
+    await this.conn.request("_goose/unstable/session/team/control", params);
   }
 
   async sessionSteer_unstable(

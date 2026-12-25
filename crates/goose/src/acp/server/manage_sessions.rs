@@ -95,6 +95,10 @@ impl AcpConnection {
         req: DeleteSessionRequest,
     ) -> Result<DeleteSessionResponse, agent_client_protocol::Error> {
         let session_id = req.session_id.0.to_string();
+        if self.http_run(&session_id).is_some() || self.services.worker_active(&session_id) {
+            return Err(agent_client_protocol::Error::invalid_params()
+                .data("Stop the active task before deleting this session"));
+        }
         self.runs().cancel_agent_run(&session_id);
         self.live_voice.stop_session_interaction(&session_id).await;
         self.services

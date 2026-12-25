@@ -15,6 +15,7 @@ import {
   acpChatSessionStore,
   type AcpChatSessionSnapshot,
 } from './chatSessionStore';
+import { getAcpConnectionGeneration } from './acpConnection';
 import { cancelAcpElicitationRequestsForSession } from './elicitationRequests';
 import {
   formatAcpError,
@@ -134,7 +135,11 @@ async function createSession(
 
 async function loadSession(sessionId: string, options: AcpLoadSessionOptions = {}): Promise<void> {
   const cached = acpChatSessionStore.getSnapshot(sessionId);
-  if (cached?.session && !cached.sessionLoadError) {
+  if (
+    cached?.session &&
+    !cached.sessionLoadError &&
+    cached.chatState !== ChatState.LoadingConversation
+  ) {
     window.dispatchEvent(
       new CustomEvent(AppEvents.SESSION_EXTENSIONS_LOADED, { detail: { sessionId } })
     );
@@ -153,12 +158,14 @@ async function loadSessionFromServer(
   sessionId: string,
   options: AcpLoadSessionOptions = {}
 ): Promise<void> {
+  const generation = getAcpConnectionGeneration();
   if (!isAcpSessionLoadInFlight(sessionId)) {
     acpChatSessionActions.startSessionLoad(sessionId);
   }
 
   try {
     const { sessionInfo, meta } = await acpLoadSession(sessionId);
+    if (generation !== getAcpConnectionGeneration()) return;
 
     showExtensionLoadResults(meta.extensionResults);
     window.dispatchEvent(
@@ -167,6 +174,7 @@ async function loadSessionFromServer(
     acpChatSessionActions.finishSessionLoad(sessionId, sessionInfoToSession(sessionInfo, meta));
     options.onSessionLoaded?.();
   } catch (error) {
+    if (generation !== getAcpConnectionGeneration()) return;
     console.error('Failed to load ACP session:', error);
     acpChatSessionActions.failSessionLoad(sessionId, formatAcpError(error));
   }
@@ -180,7 +188,7 @@ async function submitMessage(
   assertNoPendingPromptCancellation(sessionId);
 
   const snapshot = acpChatSessionStore.getSnapshot(sessionId);
-  if (snapshot?.activePromptAttemptId) {
+  if (snapshot?.activePromptAttemptId || snapshot?.activeRunId) {
     return;
   }
 
@@ -229,8 +237,11 @@ function stop(sessionId: string): void {
   const storedPromptAttemptId = snapshot?.activePromptAttemptId;
   const hasStoredAcpPrompt = storedPromptAttemptId !== null && storedPromptAttemptId !== undefined;
 
-  if (hasStoredAcpPrompt) {
-    acpChatSessionActions.startPromptCancellation(sessionId, storedPromptAttemptId);
+  if (hasStoredAcpPrompt || snapshot?.activeRunId) {
+    // A restored server run has no local prompt promise to settle cancellation.
+    if (hasStoredAcpPrompt) {
+      acpChatSessionActions.startPromptCancellation(sessionId, storedPromptAttemptId);
+    }
     cancelAcpPermissionRequestsForSession(sessionId);
     cancelAcpElicitationRequestsForSession(sessionId);
     acpCancelPrompt(sessionId).catch((error) => {

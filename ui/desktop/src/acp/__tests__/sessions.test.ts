@@ -1,16 +1,19 @@
 import { methods, type SessionInfo } from '@agentclientprotocol/sdk/unstable';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getAcpClient } from '../acpConnection';
+import { acpPromptSession } from '../prompt';
+import { getAcpClient, getAcpConnectionGeneration } from '../acpConnection';
 import {
   acpGetSessionListItem,
   acpListSessions,
   acpLoadSession,
   acpNewSession,
+  parseLoadMeta,
   sessionInfoToSession,
 } from '../sessions';
 
 vi.mock('../acpConnection', () => ({
   getAcpClient: vi.fn(),
+  getAcpConnectionGeneration: vi.fn(() => 0),
 }));
 
 function sessionInfo(overrides: Partial<SessionInfo> = {}): SessionInfo {
@@ -48,6 +51,18 @@ function newSessionClient() {
 describe('ACP sessions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('distinguishes confirmed OOM from generic server interruptions', () => {
+    for (const reason of ['out_of_memory', 'server_restarted', 'unknown']) {
+      const interruptedRun = { runId: 'remote', startedAt: 1722111111, reason };
+      const meta = parseLoadMeta({ _meta: { goose: { interruptedRun } } });
+      expect(sessionInfoToSession(sessionInfo(), meta).interrupted_run).toEqual({
+        ...interruptedRun,
+        reason: reason === 'unknown' ? 'interrupted' : reason,
+      });
+    }
+    expect(parseLoadMeta({}).interruptedRun).toBeUndefined();
   });
 
   it('preserves session type from ACP session info metadata', () => {
@@ -124,6 +139,40 @@ describe('ACP sessions', () => {
     expect(sessionInfoToSession(result.sessionInfo).model_config?.model_name).toBe(
       'claude-sonnet-4-5'
     );
+  });
+
+  it('opts external loads and prompts in to the same server-owned run', async () => {
+    const client = newSessionClient();
+    Object.assign(client, { sessionMeta: { gooseKeepAlive: true } });
+    await acpLoadSession('session-1');
+    await acpPromptSession('session-1', {
+      role: 'user',
+      content: [{ type: 'text', text: 'Work' }],
+      created: 0,
+      metadata: { userVisible: true, agentVisible: true },
+    });
+    const request = expect.objectContaining({
+      sessionId: 'session-1',
+      _meta: { gooseKeepAlive: true },
+    });
+    expect(client.connection.agent.request).toHaveBeenCalledWith(
+      methods.agent.session.load,
+      request
+    );
+    expect(client.connection.agent.request).toHaveBeenCalledWith(
+      methods.agent.session.prompt,
+      request
+    );
+  });
+
+  it('does not join an old socket’s session load after reconnect', async () => {
+    const old = newSessionClient();
+    const original = acpLoadSession('session-1');
+    vi.mocked(getAcpConnectionGeneration).mockReturnValue(1);
+    const current = newSessionClient();
+    await Promise.all([original, acpLoadSession('session-1')]);
+    expect(old.connection.agent.request).toHaveBeenCalledOnce();
+    expect(current.connection.agent.request).toHaveBeenCalledOnce();
   });
 
   it('sends an explicitly empty extension set as an empty list', async () => {

@@ -1,4 +1,31 @@
 {
+  "agentQuestion.answer": {
+    "defaultMessage": "回答"
+  },
+  "agentQuestion.answered": {
+    "defaultMessage": "回答済み"
+  },
+  "agentQuestion.custom": {
+    "defaultMessage": "自分の回答を入力…"
+  },
+  "agentQuestion.external": {
+    "defaultMessage": "外部バックエンド"
+  },
+  "agentQuestion.recommended": {
+    "defaultMessage": "推奨"
+  },
+  "agentQuestion.respond": {
+    "defaultMessage": "質問に回答"
+  },
+  "agentQuestion.send": {
+    "defaultMessage": "回答を送信"
+  },
+  "agentQuestion.skip": {
+    "defaultMessage": "スキップ"
+  },
+  "agentQuestion.skipped": {
+    "defaultMessage": "スキップ済み"
+  },
   "announcementModal.gotIt": {
     "defaultMessage": "了解しました"
   },
@@ -1534,6 +1561,24 @@
   },
   "instructionsEditor.title": {
     "defaultMessage": "指示エディター"
+  },
+  "interruptedRun.advice": {
+    "defaultMessage": "保存済みの進捗は残っています。続行前に完了した作業を確認してください。"
+  },
+  "interruptedRun.draft": {
+    "defaultMessage": "続行用の下書きを作成"
+  },
+  "interruptedRun.oom": {
+    "defaultMessage": "サーバーのメモリが不足しました。"
+  },
+  "interruptedRun.prompt": {
+    "defaultMessage": "保存済みの進捗と現在のファイルを確認し、未完了の作業だけを続けてください。外部に影響を及ぼす操作を繰り返す前に確認してください。"
+  },
+  "interruptedRun.restart": {
+    "defaultMessage": "サーバーが再起動しました。"
+  },
+  "interruptedRun.unknown": {
+    "defaultMessage": "実行が予期せず停止しました。"
   },
   "jsonSchemaEditor.cancel": {
     "defaultMessage": "キャンセル"
@@ -3803,6 +3848,9 @@
   "sessions.close": {
     "defaultMessage": "閉じる"
   },
+  "sessions.delete.busy": {
+    "defaultMessage": "このチャットを削除するには、実行中のタスクを停止してください。"
+  },
   "sessions.delete.message": {
     "defaultMessage": "セッション「{name}」を削除してもよろしいですか？この操作は元に戻せません。"
   },
@@ -3889,6 +3937,9 @@
   },
   "sessions.toast.updated": {
     "defaultMessage": "セッションの説明を更新しました"
+  },
+  "settings.agentLoop.operations.contextCompaction.capacity": {
+    "defaultMessage": "{count, number} トークン"
   },
   "settings.appearance.description": {
     "defaultMessage": "システム上でのgooseの表示を設定します"
@@ -4262,12 +4313,6 @@
   "subRecipeModal.subtitle": {
     "defaultMessage": "レシピ実行中にツールとして呼び出せるサブレシピを設定します"
   },
-  "subagentSessionNotice.loadLatestProgress": {
-    "defaultMessage": "最新の進捗を読み込む"
-  },
-  "subagentSessionNotice.notice": {
-    "defaultMessage": "サブエージェントの進捗はここではリアルタイムに表示されません。"
-  },
   "switchModelModal.backToModelList": {
     "defaultMessage": "モデル一覧に戻る"
   },
@@ -4391,6 +4436,177 @@
   "switchModelModal.useOtherProvider": {
     "defaultMessage": "別のプロバイダーを使用"
   },
+  "team.acceptance": {
+    "defaultMessage": "受け入れ条件"
+  },
+  "team.actionFailed": {
+    "defaultMessage": "リクエストに失敗しました。{error}"
+  },
+  "team.activity": {
+    "defaultMessage": "活動"
+  },
+  "team.approval": {
+    "defaultMessage": "入力のリクエスト"
+  },
+  "team.assignment": {
+    "defaultMessage": "担当タスク"
+  },
+  "team.assistant": {
+    "defaultMessage": "応答"
+  },
+  "team.attention": {
+    "defaultMessage": "要確認（{count}）"
+  },
+  "team.background": {
+    "defaultMessage": "バックグラウンド"
+  },
+  "team.blocked": {
+    "defaultMessage": "ブロック中"
+  },
+  "team.cancel": {
+    "defaultMessage": "停止"
+  },
+  "team.cancelled": {
+    "defaultMessage": "キャンセル済み"
+  },
+  "team.close": {
+    "defaultMessage": "エージェントパネルを閉じる"
+  },
+  "team.completed": {
+    "defaultMessage": "完了"
+  },
+  "team.confirm": {
+    "defaultMessage": "エージェントを停止しますか？"
+  },
+  "team.coordinator": {
+    "defaultMessage": "コーディネーター"
+  },
+  "team.created": {
+    "defaultMessage": "作成日時"
+  },
+  "team.dependsOn": {
+    "defaultMessage": "依存先"
+  },
+  "team.dock": {
+    "defaultMessage": "エージェントパネルを横に固定"
+  },
+  "team.done": {
+    "defaultMessage": "{total} 件中 {done} 件完了"
+  },
+  "team.error": {
+    "defaultMessage": "エラー"
+  },
+  "team.execution": {
+    "defaultMessage": "実行"
+  },
+  "team.expand": {
+    "defaultMessage": "エージェントパネルを拡大"
+  },
+  "team.external": {
+    "defaultMessage": "外部"
+  },
+  "team.failed": {
+    "defaultMessage": "失敗"
+  },
+  "team.files": {
+    "defaultMessage": "担当ファイル"
+  },
+  "team.foreground": {
+    "defaultMessage": "フォアグラウンド"
+  },
+  "team.instruction": {
+    "defaultMessage": "このエージェントに指示を送る…"
+  },
+  "team.interrupted": {
+    "defaultMessage": "中断"
+  },
+  "team.keep": {
+    "defaultMessage": "実行を続ける"
+  },
+  "team.latest": {
+    "defaultMessage": "最新へ移動"
+  },
+  "team.loading": {
+    "defaultMessage": "活動を読み込み中…"
+  },
+  "team.missing": {
+    "defaultMessage": "このエージェントは利用できません。"
+  },
+  "team.model": {
+    "defaultMessage": "モデル"
+  },
+  "team.noActivity": {
+    "defaultMessage": "まだ活動はありません"
+  },
+  "team.note": {
+    "defaultMessage": "共有メモ"
+  },
+  "team.open": {
+    "defaultMessage": "エージェントの活動を表示"
+  },
+  "team.output": {
+    "defaultMessage": "出力"
+  },
+  "team.parent": {
+    "defaultMessage": "割り当て元"
+  },
+  "team.prompt": {
+    "defaultMessage": "指示"
+  },
+  "team.queued": {
+    "defaultMessage": "待機列"
+  },
+  "team.recent": {
+    "defaultMessage": "最近の活動を表示中"
+  },
+  "team.reconnect": {
+    "defaultMessage": "更新が一時停止しています"
+  },
+  "team.retry": {
+    "defaultMessage": "再試行"
+  },
+  "team.role": {
+    "defaultMessage": "役割"
+  },
+  "team.running": {
+    "defaultMessage": "実行中"
+  },
+  "team.runningCount": {
+    "defaultMessage": "{count} 件実行中"
+  },
+  "team.sent": {
+    "defaultMessage": "指示を送信しました"
+  },
+  "team.session": {
+    "defaultMessage": "セッション ID"
+  },
+  "team.steer": {
+    "defaultMessage": "指示を送信"
+  },
+  "team.stopping": {
+    "defaultMessage": "停止をリクエストしました"
+  },
+  "team.title": {
+    "defaultMessage": "エージェント"
+  },
+  "team.tokens": {
+    "defaultMessage": "{count, number} トークン"
+  },
+  "team.tool": {
+    "defaultMessage": "ツール呼び出し"
+  },
+  "team.toolCount": {
+    "defaultMessage": "ツール呼び出し {count, number} 回"
+  },
+  "team.toolResult": {
+    "defaultMessage": "ツールの結果"
+  },
+  "team.updated": {
+    "defaultMessage": "最終更新"
+  },
+  "team.waiting": {
+    "defaultMessage": "待機中"
+  },
   "telemetryConsentPrompt.description": {
     "defaultMessage": "gooseの改善のため、匿名の使用状況データを共有しますか？会話、コード、個人データは一切収集しません。"
   },
@@ -4495,9 +4711,6 @@
   },
   "toolCallWithResponse.toolResultAlt": {
     "defaultMessage": "ツールの結果"
-  },
-  "toolCallWithResponse.viewSubagentSession": {
-    "defaultMessage": "サブエージェントのセッションを表示"
   },
   "toolConfirmation.allowToolCallWithName": {
     "defaultMessage": "{toolName}の実行を許可しますか？"
@@ -4740,7 +4953,7 @@
     "defaultMessage": "ブロック上限"
   },
   "settings.agentLoop.operations.contextCompaction.description": {
-    "defaultMessage": "コンテキストウィンドウがいっぱいになる前に会話履歴を要約します。"
+    "defaultMessage": "各モデルのコンテキストウィンドウに応じて以前のメッセージを自動で要約し、応答用の容量を確保します。"
   },
   "settings.agentLoop.operations.contextCompaction.title": {
     "defaultMessage": "コンテキスト圧縮"
@@ -4783,12 +4996,6 @@
   },
   "settings.agentLoop.operations.stopHooks.title": {
     "defaultMessage": "停止フック"
-  },
-  "settings.agentLoop.operations.threshold.label": {
-    "defaultMessage": "しきい値 %"
-  },
-  "settings.agentLoop.operations.tokenLimit.label": {
-    "defaultMessage": "トークン上限"
   },
   "settings.agentLoop.operations.toolPairCompaction.description": {
     "defaultMessage": "古いツールのリクエストとレスポンスを要約してコンテキストを節約します。空欄の場合、カットオフは自動です。"

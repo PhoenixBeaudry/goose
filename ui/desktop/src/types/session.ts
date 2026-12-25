@@ -25,15 +25,16 @@ export type Usage = {
 };
 
 export type SessionType =
-  | 'user'
-  | 'scheduled'
-  | 'sub_agent'
-  | 'hidden'
-  | 'terminal'
-  | 'gateway'
-  | 'acp';
+  'user' | 'scheduled' | 'sub_agent' | 'hidden' | 'terminal' | 'gateway' | 'acp';
+
+export type InterruptedRun = {
+  runId: string;
+  startedAt: number;
+  reason: 'out_of_memory' | 'server_restarted' | 'interrupted';
+};
 
 export type Session = {
+  interrupted_run?: InterruptedRun;
   accumulated_cost?: number | null;
   accumulated_usage?: Usage;
   archived_at?: string | null;

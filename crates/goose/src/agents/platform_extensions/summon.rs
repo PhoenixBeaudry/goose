@@ -1,6 +1,8 @@
 use crate::agents::extension::PlatformExtensionContext;
+use crate::agents::orchestration::{self, Task};
 use crate::agents::platform_extensions::PlatformExtension;
 use crate::agents::state_machine::DELEGATED_META_KEY;
+use crate::agents::subagent_handler::{configure_acp_worker, worker_output};
 use crate::agents::tool_execution::ToolCallContext;
 use crate::config::paths::Paths;
 use crate::config::{resolve_extensions_for_new_session, Config, GooseMode};
@@ -15,7 +17,6 @@ use crate::utils::safe_truncate;
 use anyhow::Result;
 use async_trait::async_trait;
 use goose_acp_types::custom_requests::{SourceEntry, SourceType};
-use oi_kit_agent::final_output::FinalOutputTool;
 use oi_kit_agent::mcp::client::Error;
 use rmcp::model::{
     CallToolResult, ContentBlock, Implementation, InitializeResult, JsonObject, MetaObject,
@@ -55,6 +56,15 @@ pub struct DelegateParams {
     pub context: Option<String>,
     pub working_dir: Option<String>,
     pub resume: Option<String>,
+    pub title: Option<String>,
+    pub role: Option<String>,
+    #[serde(default)]
+    pub background: bool,
+    #[serde(default)]
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+    pub acceptance: Option<String>,
 }
 
 const DEFAULT_RESUME_INSTRUCTIONS: &str = "Continue the task from where you left off.";
@@ -476,6 +486,12 @@ impl SummonClient {
         let schema = serde_json::json!({
             "type": "object",
             "properties": {
+                "title": {"type":"string","description":"Short task name for the team panel."},
+                "role": {"type":"string","enum":["generalist","architect","researcher","reviewer","engineer","tester","coordinator"],"description":"Generalist inherits extensions. Architect, researcher and reviewer inspect files only. Engineer requires files. Tester uses shell with approval. Coordinator can delegate if depth permits."},
+                "background":{"type":"boolean","description":"True for independent work you can overlap with your own. Use team wait when ready for results. Otherwise wait immediately."},
+                "files":{"type":"array","items":{"type":"string"},"description":"Exclusive project file paths for scoped writing, relative to the task directory. Disables shell and unrelated tools."},
+                "depends_on":{"type":"array","items":{"type":"string"},"description":"Previous sibling task IDs. Start only on success and include their results."},
+                "acceptance":{"type":"string","description":"Completion criteria for this task."},
                 "instructions": {
                     "type": "string",
                     "description": "Task instructions. Required for ad-hoc tasks. With `resume`, a message for the subagent, required when resuming a completed delegate."
@@ -496,11 +512,11 @@ impl SummonClient {
                 },
                 "provider": {
                     "type": "string",
-                    "description": "Override LLM provider."
+                    "description": "Inherit the provider by default. Only select a different provider when explicitly requested or configured."
                 },
                 "model": {
                     "type": "string",
-                    "description": "Override model."
+                    "description": "Inherit the parent model by default. Only select another model when explicitly requested or configured."
                 },
                 "temperature": {
                     "type": "number",
@@ -536,10 +552,10 @@ impl SummonClient {
              4. Resume: Provide `resume` with the subagent ID of a failed or cancelled delegate to continue it instead of starting over. If the user says to continue after a stop, resume the ones from the latest stop unless they name others. A completed delegate can be resumed with `instructions` holding a follow-up; it keeps its earlier context.\n\n\
              Effective Delegation:\n\
              - Delegates know only instructions + source content\n\
-             - Delegates cannot coordinate. Same-file work = conflicts.\n\
+             - Use team to exchange notes, send guidance, check status or cancel. Prefer flat teams.\n\
              - You get a delegate's result back once it finishes.\n\n\
              Research (read-only): delegates explore and report back.\n\
-             Work (writes): partition files strictly - no two delegates touch the same file."
+             For writes assign exclusive files to engineers. Use background for independent work, and team wait to collect results before finalizing."
                 .to_string(),
             schema.as_object().unwrap().clone(),
         )
@@ -871,8 +887,8 @@ impl SummonClient {
             .map_err(|e| format!("Failed to get session: {}", e))?;
         session.working_dir = working_dir.to_path_buf();
 
-        if session.session_type == SessionType::SubAgent {
-            return Err("Delegated tasks cannot spawn further delegations".to_string());
+        if !orchestration::can_delegate(&session) {
+            return Err("Delegation is disabled for this role or depth".into());
         }
 
         if let Some(subagent_id) = &params.resume {
@@ -901,11 +917,7 @@ impl SummonClient {
                 "Subagent {subagent_id} does not belong to this session"
             ));
         }
-        let completed = subagent
-            .conversation
-            .as_ref()
-            .and_then(FinalOutputTool::latest_turn_output)
-            .is_some();
+        let completed = worker_output(&subagent).is_some();
         let instructions = instructions.filter(|text| !text.trim().is_empty());
         if instructions.is_none() && completed {
             return Err(format!(
@@ -918,6 +930,14 @@ impl SummonClient {
             .await
             .map_err(|e| format!("Failed to save the resume instructions: {e}"))?;
 
+        if let Some(mut plan) = orchestration::task(&subagent) {
+            plan.status = "queued".to_string();
+            plan.result = None;
+            session_manager
+                .set_extension_state(subagent_id, &plan)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
         Ok(delegated_result(
             format!("Resumed subagent {subagent_id}"),
             subagent_id,
@@ -932,10 +952,10 @@ impl SummonClient {
         let mut recipe = self
             .build_delegate_recipe(&params, &parent.id, &parent.working_dir)
             .await?;
-        let subagent_config = self
+        let mut subagent_config = self
             .resolve_subagent_config(&params, &recipe, parent)
             .map_err(|e| format!("Failed to resolve subagent config: {e}"))?;
-        crate::providers::get_from_registry(&subagent_config.provider_name)
+        let entry = crate::providers::get_from_registry(&subagent_config.provider_name)
             .await
             .map_err(|_| {
                 format!(
@@ -944,43 +964,100 @@ impl SummonClient {
                 )
             })?;
 
-        let max_turns = subagent_config.max_turns;
-        recipe
-            .settings
-            .get_or_insert(Settings {
-                goose_provider: None,
-                goose_model: None,
-                temperature: None,
-                max_turns: None,
-            })
-            .max_turns = Some(max_turns);
-        if recipe.response.is_none() {
-            recipe.response = Some(Response {
-                json_schema: serde_json::json!({
-                    "type": "object",
-                    "properties": {"summary": {"type": "string"}},
-                    "required": ["summary"]
-                }),
-            });
-        }
-        recipe
-            .response
-            .as_ref()
-            .unwrap()
-            .validate()
-            .map_err(|e| format!("Invalid delegate response schema: {e}"))?;
-
+        let title = params
+            .title
+            .as_deref()
+            .or(params.instructions.as_deref())
+            .or(params.source.as_deref())
+            .unwrap_or("Delegated task")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut plan = Task {
+            title: safe_truncate(&title, 100),
+            role: params.role.clone().unwrap_or_else(|| "generalist".into()),
+            depends_on: params.depends_on.clone(),
+            files: params.files.clone(),
+            acceptance: params.acceptance.clone().unwrap_or_default(),
+            background: params.background,
+            external: entry.agent().is_some(),
+            ..Default::default()
+        };
+        plan.validate(
+            &self.context.session_manager,
+            parent,
+            &subagent_config.working_dir,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
         let mut extension_data = ExtensionData::default();
+        let instructions = plan.instructions();
+        if !instructions.is_empty() {
+            recipe.instructions = Some(build_instructions_with_context(
+                &instructions,
+                recipe.instructions.as_deref().unwrap_or_default(),
+            ));
+        }
+        if plan.external {
+            if !orchestration::external_allowed(&subagent_config.provider_name) {
+                return Err("The agent must be enabled in GOOSE_TEAM_ACP_PROVIDERS".into());
+            }
+            if parent.session_type == SessionType::SubAgent
+                || plan.restricted()
+                || parent.container.is_some()
+                || params.extensions.is_some()
+                || recipe.extensions.is_some()
+                || params.max_turns.is_some()
+                || params.temperature.is_some()
+                || recipe
+                    .settings
+                    .as_ref()
+                    .is_some_and(|s| s.max_turns.is_some() || s.temperature.is_some())
+            {
+                return Err("ACP workers own tool selection, turn limits and sampling. Only unrestricted top-level delegates are supported".into());
+            }
+            subagent_config.extensions.clear();
+            configure_acp_worker(&mut recipe, &mut extension_data)?;
+        } else {
+            if plan.restricted() {
+                subagent_config
+                    .extensions
+                    .retain(|ext| matches!(ext.name().as_str(), "developer" | "summon"));
+            }
+            let max_turns = subagent_config.max_turns;
+            recipe
+                .settings
+                .get_or_insert(Settings {
+                    goose_provider: None,
+                    goose_model: None,
+                    temperature: None,
+                    max_turns: None,
+                })
+                .max_turns = Some(max_turns);
+            if recipe.response.is_none() {
+                recipe.response = Some(Response {
+                    json_schema: serde_json::json!({
+                        "type": "object",
+                        "properties": {"summary": {"type": "string"}},
+                        "required": ["summary"]
+                    }),
+                });
+            }
+            recipe
+                .response
+                .as_ref()
+                .unwrap()
+                .validate()
+                .map_err(|e| format!("Invalid delegate response schema: {e}"))?;
+        }
+        plan.to_extension_data(&mut extension_data)
+            .map_err(|e| e.to_string())?;
         EnabledExtensionsState::new(subagent_config.extensions)
             .to_extension_data(&mut extension_data)
             .map_err(|e| format!("Failed to save delegate extensions: {e}"))?;
 
         let child = self
-            .create_subagent_session(
-                &subagent_config.working_dir,
-                &parent.id,
-                "Delegated task".to_string(),
-            )
+            .create_subagent_session(&subagent_config.working_dir, &parent.id, plan.title.clone())
             .await?;
         let task = recipe
             .prompt
@@ -989,6 +1066,12 @@ impl SummonClient {
         self.context
             .session_manager
             .update(&child.id)
+            .goose_mode(if plan.role == "tester" || plan.external {
+                GooseMode::Approve
+            } else {
+                parent.goose_mode
+            })
+            .container(parent.container.clone())
             .recipe(Some(recipe))
             .provider_name(&subagent_config.provider_name)
             .model_config(subagent_config.model_config)
@@ -1014,6 +1097,12 @@ impl SummonClient {
 
     fn validate_resume_params(&self, params: &DelegateParams) -> Result<(), String> {
         let conflicting: Vec<&str> = [
+            ("title", params.title.is_some()),
+            ("role", params.role.is_some()),
+            ("background", params.background),
+            ("depends_on", !params.depends_on.is_empty()),
+            ("files", !params.files.is_empty()),
+            ("acceptance", params.acceptance.is_some()),
             ("source", params.source.is_some()),
             ("parameters", params.parameters.is_some()),
             ("extensions", params.extensions.is_some()),
@@ -1241,13 +1330,26 @@ impl SummonClient {
         recipe: &Recipe,
         session: &Session,
     ) -> Result<SubagentConfig> {
+        let inherited = EnabledExtensionsState::extensions_or_default(
+            Some(&session.extension_data),
+            Config::global(),
+        );
         let mut extensions = resolve_extensions_for_new_session(
             recipe.extensions.as_deref(),
-            Some(EnabledExtensionsState::extensions_or_default(
-                Some(&session.extension_data),
-                Config::global(),
-            )),
+            Some(inherited.clone()),
         );
+        if session.session_type == SessionType::SubAgent {
+            // Nested recipes may narrow a coordinator's saved selection, but
+            // must never introduce a different command under a familiar name.
+            extensions = inherited
+                .into_iter()
+                .filter(|ext| {
+                    extensions
+                        .iter()
+                        .any(|selected| selected.name() == ext.name())
+                })
+                .collect();
+        }
 
         if let Some(filter) = &params.extensions {
             if filter.is_empty() {
@@ -1414,17 +1516,17 @@ impl SummonClient {
 #[async_trait]
 impl PlatformExtension for SummonClient {
     async fn list_tools(&self, session_id: &str) -> Result<Vec<Tool>, Error> {
-        let is_subagent = self
+        let session = self
             .context
             .session_manager
             .get_session(session_id, false)
-            .await
-            .map(|s| s.session_type == SessionType::SubAgent)
-            .unwrap_or(false);
-
-        let mut tools = vec![self.create_load_tool()];
-
-        if !is_subagent {
+            .await;
+        let mut tools = vec![
+            self.create_load_tool(),
+            orchestration::team_tool(),
+            orchestration::question_tool(),
+        ];
+        if session.as_ref().map_or(true, orchestration::can_delegate) {
             tools.push(self.create_delegate_tool());
         }
 
@@ -1436,7 +1538,7 @@ impl PlatformExtension for SummonClient {
         ctx: &ToolCallContext,
         name: &str,
         arguments: Option<JsonObject>,
-        _cancellation_token: CancellationToken,
+        cancellation_token: CancellationToken,
     ) -> Result<CallToolResult, Error> {
         let session_id = &ctx.session_id;
         let working_dir = self.working_dir(ctx);
@@ -1448,7 +1550,34 @@ impl PlatformExtension for SummonClient {
                     error
                 ))])),
             },
+            "ask_user" => {
+                Ok(
+                    orchestration::ask_user(ctx, arguments.unwrap_or_default(), cancellation_token)
+                        .await
+                        .unwrap_or_else(|error| {
+                            CallToolResult::error(vec![ContentBlock::text(error.to_string())])
+                        }),
+                )
+            }
+            "team" => Ok(orchestration::team_call(ctx, arguments.unwrap_or_default())
+                .await
+                .unwrap_or_else(|error| {
+                    CallToolResult::error(vec![ContentBlock::text(error.to_string())])
+                })),
             "delegate" => {
+                if let Some(id) = arguments
+                    .as_ref()
+                    .and_then(|a| a.get("resume"))
+                    .and_then(|id| id.as_str())
+                {
+                    if let Some(services) = ctx.services() {
+                        if !services.worker_ready_for_resume(session_id, id).await {
+                            return Ok(CallToolResult::error(vec![ContentBlock::text(
+                                "This worker is still active. Use team send for guidance or wait for cleanup.",
+                            )]));
+                        }
+                    }
+                }
                 match self
                     .handle_delegate(session_id, &working_dir, arguments)
                     .await
@@ -1924,7 +2053,7 @@ mod tests {
             (
                 &subagent.id,
                 serde_json::json!({"resume": subagent.id}),
-                "Delegated tasks cannot spawn further delegations",
+                "Delegation is disabled for this role or depth",
             ),
             (
                 &parent.id,

@@ -16,6 +16,7 @@ use futures::stream::BoxStream;
 use futures::StreamExt;
 use oi_kit_acp::client::testing::{MockAgent, MockHandle, Step, SESSION_ID};
 use oi_kit_acp::client::AcpAgent;
+use oi_kit_agent::subagent::{SubagentOutcome, SubagentRunner, SubagentUpdate};
 use oi_kit_providers::model::ModelConfig;
 use rmcp::model::{CallToolRequestParams, Role};
 use serde_json::json;
@@ -26,6 +27,9 @@ use tokio_util::sync::CancellationToken;
 use super::hooks_lifecycle::{HookTestEnv, LOG_AND_BLOCK_SCRIPT, RECORD_AND_ALLOW_SCRIPT};
 use crate::acp::{AgentConfig, AgentSession, ACP_CURRENT_MODEL};
 use crate::agents::provider_manager::Backend;
+use crate::agents::subagent_handler::{
+    configure_acp_worker, prepare_subagent, ForegroundSubagentRunner,
+};
 use crate::agents::{
     AgentEvent, GoosePlatform, SessionConfig, StateMachineServices, StateMachineServicesConfig,
     TurnSettings,
@@ -38,7 +42,8 @@ use crate::conversation::message::{
 use crate::hooks::HookManager;
 use crate::permission::Permission;
 use crate::recipe::{Recipe, Response};
-use crate::session::{SessionManager, SessionType};
+use crate::session::extension_data::{EnabledExtensionsState, ExtensionData, ExtensionState};
+use crate::session::{Session, SessionManager, SessionType};
 use crate::token_counter::create_token_counter;
 
 const AGENT: &str = "acp-test";
@@ -61,7 +66,7 @@ struct Harness {
     services: Arc<StateMachineServices>,
     session_id: String,
     mock: MockHandle,
-    _data_dir: tempfile::TempDir,
+    data_dir: tempfile::TempDir,
 }
 
 type Turn<'a> = BoxStream<'a, Result<AgentEvent>>;
@@ -125,7 +130,7 @@ impl Harness {
             services,
             session_id: session.id,
             mock,
-            _data_dir: data_dir,
+            data_dir,
         })
     }
 
@@ -355,8 +360,7 @@ fn host_settings(stop_hook_block_cap: u32) -> TurnSettings {
         tool_pair_summarization: false,
         defer_tools: false,
         always_load_tools: Vec::new(),
-        compaction_threshold: 1.0,
-        compaction_token_limit: usize::MAX,
+        compaction_threshold: Some(1.0),
         standalone_compaction: false,
         tool_call_cutoff: None,
         auto_effort: None,
@@ -572,6 +576,151 @@ async fn cards_are_shown_once_and_answered_while_the_turn_runs() -> Result<()> {
     );
     assert_eq!(harness.prompts().len(), 1);
     assert_eq!(hook.payloads().len(), 1);
+    Ok(())
+}
+
+async fn delegated_worker() -> Result<(Harness, Session, ForegroundSubagentRunner)> {
+    let harness = Harness::open(Setup {
+        mock: MockAgent {
+            prompts: vec![vec![
+                says("looking"),
+                call("read"),
+                Step::Permission(permission("read")),
+                finished("read", "three files"),
+                says("three "),
+                says("files found"),
+            ]],
+            ..Default::default()
+        },
+        mode: GooseMode::Approve,
+        ..Default::default()
+    })
+    .await?;
+    let manager = &harness.services.session_manager;
+    let parent = manager
+        .create_session(
+            harness.data_dir.path().to_path_buf(),
+            "coordinator".into(),
+            SessionType::User,
+            GooseMode::Approve,
+        )
+        .await?;
+    let mut recipe = Recipe::builder()
+        .title("Reviewer")
+        .description("A delegated review")
+        .instructions("Report file counts")
+        .prompt("Inspect this directory")
+        .build()
+        .unwrap();
+    let mut data = ExtensionData::default();
+    EnabledExtensionsState::new(Vec::new()).to_extension_data(&mut data)?;
+    configure_acp_worker(&mut recipe, &mut data).unwrap();
+    let prompt = recipe.prompt.clone().unwrap();
+    manager
+        .update(&harness.session_id)
+        .session_type(SessionType::SubAgent)
+        .parent_session_id(Some(parent.id.clone()))
+        .extension_data(data)
+        .recipe(Some(recipe))
+        .apply()
+        .await?;
+    manager
+        .add_message(&harness.session_id, &Message::user().with_text(prompt))
+        .await?;
+    let runner = ForegroundSubagentRunner::new(harness.services.clone());
+    Ok((harness, parent, runner))
+}
+
+#[tokio::test]
+async fn delegated_acp_worker_forwards_live_permissions_and_recovers_its_result() -> Result<()> {
+    let (harness, parent, runner) = delegated_worker().await?;
+    {
+        let _disabled = env_lock::lock_env([("GOOSE_TEAM_ACP_PROVIDERS", Some("other-provider"))]);
+        let saved = runner.load(&harness.session_id).await?;
+        let result = prepare_subagent(&harness.services, &saved).await;
+        assert!(matches!(result, Err(err) if err.to_string().contains("GOOSE_TEAM_ACP_PROVIDERS")));
+        assert!(harness.prompts().is_empty());
+    }
+    let _enabled = env_lock::lock_env([("GOOSE_TEAM_ACP_PROVIDERS", Some(AGENT))]);
+    let mut updates = runner
+        .start(&parent, &harness.session_id, CancellationToken::new())
+        .await;
+    assert!(matches!(
+        within(updates.next()).await,
+        Some(SubagentUpdate::ToParent(_))
+    ));
+    let Some(SubagentUpdate::ToParent(card)) = within(updates.next()).await else {
+        panic!("expected a forwarded approval");
+    };
+    let ActionRequiredData::ToolConfirmation { id, .. } =
+        &card.content[0].as_action_required().unwrap().data
+    else {
+        panic!("expected a confirmation");
+    };
+    assert_ne!(id, "read");
+    harness
+        .services
+        .submit_tool_confirmation(&parent.id, id, Permission::AllowOnce)
+        .await?;
+    let expected = json!({"summary": "three files found"}).to_string();
+    assert!(matches!(
+        within(updates.next()).await,
+        Some(SubagentUpdate::Finished(SubagentOutcome::Completed(output))) if output == expected
+    ));
+    assert_eq!(
+        harness.mock.received("session/request_permission"),
+        [chose("allow")]
+    );
+    let mut recovered = runner
+        .start(&parent, &harness.session_id, CancellationToken::new())
+        .await;
+    assert!(matches!(
+        within(recovered.next()).await,
+        Some(SubagentUpdate::Finished(SubagentOutcome::Completed(output))) if output == expected
+    ));
+    let prompts = harness.prompts();
+    assert_eq!(prompts.len(), 1);
+    assert!(prompts[0].join(" ").contains("Report file counts"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn delegated_acp_worker_cancel_withdraws_pending_approval() -> Result<()> {
+    let (harness, parent, runner) = delegated_worker().await?;
+    let _enabled = env_lock::lock_env([("GOOSE_TEAM_ACP_PROVIDERS", Some(AGENT))]);
+    let cancel = CancellationToken::new();
+    let mut updates = runner
+        .start(&parent, &harness.session_id, cancel.clone())
+        .await;
+    assert!(matches!(
+        within(updates.next()).await,
+        Some(SubagentUpdate::ToParent(_))
+    ));
+    let Some(SubagentUpdate::ToParent(card)) = within(updates.next()).await else {
+        panic!("expected an approval");
+    };
+    let ActionRequiredData::ToolConfirmation { id, .. } =
+        &card.content[0].as_action_required().unwrap().data
+    else {
+        panic!("expected a confirmation");
+    };
+    cancel.cancel();
+    assert!(matches!(
+        within(updates.next()).await,
+        Some(SubagentUpdate::Finished(SubagentOutcome::Cancelled))
+    ));
+    assert!(!harness
+        .services
+        .session_manager
+        .action_required()
+        .is_forwarded(id));
+    harness.mock.wait_for("session/cancel", 1).await;
+    assert_eq!(
+        harness.mock.received("session/cancel"),
+        [json!({ "sessionId": SESSION_ID })]
+    );
+    let saved = runner.load(&harness.session_id).await?;
+    assert!(crate::agents::subagent_handler::worker_output(&saved).is_none());
     Ok(())
 }
 

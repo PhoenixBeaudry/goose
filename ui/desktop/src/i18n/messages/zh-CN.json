@@ -1,4 +1,31 @@
 {
+  "agentQuestion.answer": {
+    "defaultMessage": "你的回答"
+  },
+  "agentQuestion.answered": {
+    "defaultMessage": "已回答"
+  },
+  "agentQuestion.custom": {
+    "defaultMessage": "输入自己的回答…"
+  },
+  "agentQuestion.external": {
+    "defaultMessage": "外部后端"
+  },
+  "agentQuestion.recommended": {
+    "defaultMessage": "推荐"
+  },
+  "agentQuestion.respond": {
+    "defaultMessage": "回答问题"
+  },
+  "agentQuestion.send": {
+    "defaultMessage": "发送回答"
+  },
+  "agentQuestion.skip": {
+    "defaultMessage": "跳过"
+  },
+  "agentQuestion.skipped": {
+    "defaultMessage": "已跳过"
+  },
   "announcementModal.gotIt": {
     "defaultMessage": "知道了！"
   },
@@ -1534,6 +1561,24 @@
   },
   "instructionsEditor.title": {
     "defaultMessage": "指令编辑器"
+  },
+  "interruptedRun.advice": {
+    "defaultMessage": "已保存的进度仍在。继续之前，请检查已完成的工作。"
+  },
+  "interruptedRun.draft": {
+    "defaultMessage": "起草继续指令"
+  },
+  "interruptedRun.oom": {
+    "defaultMessage": "服务器内存已耗尽。"
+  },
+  "interruptedRun.prompt": {
+    "defaultMessage": "检查已保存的进度和当前文件。仅继续未完成的工作。重复任何会对外部产生影响的操作前，请先询问。"
+  },
+  "interruptedRun.restart": {
+    "defaultMessage": "服务器已重启。"
+  },
+  "interruptedRun.unknown": {
+    "defaultMessage": "运行意外停止。"
   },
   "jsonSchemaEditor.cancel": {
     "defaultMessage": "取消"
@@ -3803,6 +3848,9 @@
   "sessions.close": {
     "defaultMessage": "关闭"
   },
+  "sessions.delete.busy": {
+    "defaultMessage": "请先停止正在运行的任务，再删除此聊天。"
+  },
   "sessions.delete.message": {
     "defaultMessage": "确定要删除会话“{name}”吗？此操作无法撤销。"
   },
@@ -3889,6 +3937,9 @@
   },
   "sessions.toast.updated": {
     "defaultMessage": "会话描述更新成功"
+  },
+  "settings.agentLoop.operations.contextCompaction.capacity": {
+    "defaultMessage": "{count, number} 个令牌"
   },
   "settings.appearance.description": {
     "defaultMessage": "配置 goose 在你系统中的外观"
@@ -4262,12 +4313,6 @@
   "subRecipeModal.subtitle": {
     "defaultMessage": "配置一个可在配方执行过程中作为工具调用的子配方"
   },
-  "subagentSessionNotice.loadLatestProgress": {
-    "defaultMessage": "加载最新进度"
-  },
-  "subagentSessionNotice.notice": {
-    "defaultMessage": "子 agent 的进度不会在此实时显示。"
-  },
   "switchModelModal.backToModelList": {
     "defaultMessage": "返回模型列表"
   },
@@ -4391,6 +4436,177 @@
   "switchModelModal.useOtherProvider": {
     "defaultMessage": "使用其他提供商"
   },
+  "team.acceptance": {
+    "defaultMessage": "验收标准"
+  },
+  "team.actionFailed": {
+    "defaultMessage": "请求失败。{error}"
+  },
+  "team.activity": {
+    "defaultMessage": "活动"
+  },
+  "team.approval": {
+    "defaultMessage": "请求输入"
+  },
+  "team.assignment": {
+    "defaultMessage": "任务"
+  },
+  "team.assistant": {
+    "defaultMessage": "回复"
+  },
+  "team.attention": {
+    "defaultMessage": "需要关注（{count}）"
+  },
+  "team.background": {
+    "defaultMessage": "后台"
+  },
+  "team.blocked": {
+    "defaultMessage": "已阻塞"
+  },
+  "team.cancel": {
+    "defaultMessage": "停止"
+  },
+  "team.cancelled": {
+    "defaultMessage": "已取消"
+  },
+  "team.close": {
+    "defaultMessage": "关闭智能体面板"
+  },
+  "team.completed": {
+    "defaultMessage": "已完成"
+  },
+  "team.confirm": {
+    "defaultMessage": "停止智能体？"
+  },
+  "team.coordinator": {
+    "defaultMessage": "协调者"
+  },
+  "team.created": {
+    "defaultMessage": "创建时间"
+  },
+  "team.dependsOn": {
+    "defaultMessage": "依赖项"
+  },
+  "team.dock": {
+    "defaultMessage": "将智能体面板停靠到侧边"
+  },
+  "team.done": {
+    "defaultMessage": "已完成 {done}/{total}"
+  },
+  "team.error": {
+    "defaultMessage": "错误"
+  },
+  "team.execution": {
+    "defaultMessage": "执行方式"
+  },
+  "team.expand": {
+    "defaultMessage": "展开智能体面板"
+  },
+  "team.external": {
+    "defaultMessage": "外部"
+  },
+  "team.failed": {
+    "defaultMessage": "失败"
+  },
+  "team.files": {
+    "defaultMessage": "分配的文件"
+  },
+  "team.foreground": {
+    "defaultMessage": "前台"
+  },
+  "team.instruction": {
+    "defaultMessage": "向此智能体提供指引…"
+  },
+  "team.interrupted": {
+    "defaultMessage": "已中断"
+  },
+  "team.keep": {
+    "defaultMessage": "继续运行"
+  },
+  "team.latest": {
+    "defaultMessage": "跳至最新"
+  },
+  "team.loading": {
+    "defaultMessage": "正在加载活动…"
+  },
+  "team.missing": {
+    "defaultMessage": "此智能体不可用。"
+  },
+  "team.model": {
+    "defaultMessage": "模型"
+  },
+  "team.noActivity": {
+    "defaultMessage": "暂无活动"
+  },
+  "team.note": {
+    "defaultMessage": "共享备注"
+  },
+  "team.open": {
+    "defaultMessage": "查看智能体活动"
+  },
+  "team.output": {
+    "defaultMessage": "输出"
+  },
+  "team.parent": {
+    "defaultMessage": "分配者"
+  },
+  "team.prompt": {
+    "defaultMessage": "指令"
+  },
+  "team.queued": {
+    "defaultMessage": "排队中"
+  },
+  "team.recent": {
+    "defaultMessage": "正在显示近期活动"
+  },
+  "team.reconnect": {
+    "defaultMessage": "更新已暂停"
+  },
+  "team.retry": {
+    "defaultMessage": "重试"
+  },
+  "team.role": {
+    "defaultMessage": "角色"
+  },
+  "team.running": {
+    "defaultMessage": "运行中"
+  },
+  "team.runningCount": {
+    "defaultMessage": "运行中 {count}"
+  },
+  "team.sent": {
+    "defaultMessage": "已发送指引"
+  },
+  "team.session": {
+    "defaultMessage": "会话 ID"
+  },
+  "team.steer": {
+    "defaultMessage": "发送指引"
+  },
+  "team.stopping": {
+    "defaultMessage": "已请求停止"
+  },
+  "team.title": {
+    "defaultMessage": "智能体"
+  },
+  "team.tokens": {
+    "defaultMessage": "{count, number} 个令牌"
+  },
+  "team.tool": {
+    "defaultMessage": "工具调用"
+  },
+  "team.toolCount": {
+    "defaultMessage": "调用工具 {count, number} 次"
+  },
+  "team.toolResult": {
+    "defaultMessage": "工具结果"
+  },
+  "team.updated": {
+    "defaultMessage": "上次更新"
+  },
+  "team.waiting": {
+    "defaultMessage": "等待中"
+  },
   "telemetryConsentPrompt.description": {
     "defaultMessage": "是否愿意分享匿名使用数据帮助改进 goose？我们绝不采集你的对话、代码或个人数据。"
   },
@@ -4495,9 +4711,6 @@
   },
   "toolCallWithResponse.toolResultAlt": {
     "defaultMessage": "工具结果"
-  },
-  "toolCallWithResponse.viewSubagentSession": {
-    "defaultMessage": "查看子 agent 会话"
   },
   "toolConfirmation.allowToolCallWithName": {
     "defaultMessage": "允许 {toolName} 吗？"
@@ -4740,7 +4953,7 @@
     "defaultMessage": "阻止上限"
   },
   "settings.agentLoop.operations.contextCompaction.description": {
-    "defaultMessage": "在上下文窗口填满前汇总对话历史。"
+    "defaultMessage": "根据每个模型的上下文窗口自动总结早期消息，为回复留出空间。"
   },
   "settings.agentLoop.operations.contextCompaction.title": {
     "defaultMessage": "上下文压缩"
@@ -4783,12 +4996,6 @@
   },
   "settings.agentLoop.operations.stopHooks.title": {
     "defaultMessage": "停止钩子"
-  },
-  "settings.agentLoop.operations.threshold.label": {
-    "defaultMessage": "阈值 %"
-  },
-  "settings.agentLoop.operations.tokenLimit.label": {
-    "defaultMessage": "词元上限"
   },
   "settings.agentLoop.operations.toolPairCompaction.description": {
     "defaultMessage": "汇总较早的工具请求和响应以节省上下文。留空时自动设置截断值。"

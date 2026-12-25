@@ -1,4 +1,31 @@
 {
+  "agentQuestion.answer": {
+    "defaultMessage": "Ваш ответ"
+  },
+  "agentQuestion.answered": {
+    "defaultMessage": "Ответ отправлен"
+  },
+  "agentQuestion.custom": {
+    "defaultMessage": "Введите свой ответ…"
+  },
+  "agentQuestion.external": {
+    "defaultMessage": "Внешний сервер"
+  },
+  "agentQuestion.recommended": {
+    "defaultMessage": "Рекомендуется"
+  },
+  "agentQuestion.respond": {
+    "defaultMessage": "Ответить на вопрос"
+  },
+  "agentQuestion.send": {
+    "defaultMessage": "Отправить ответ"
+  },
+  "agentQuestion.skip": {
+    "defaultMessage": "Пропустить"
+  },
+  "agentQuestion.skipped": {
+    "defaultMessage": "Пропущено"
+  },
   "announcementModal.gotIt": {
     "defaultMessage": "Понятно!"
   },
@@ -1534,6 +1561,24 @@
   },
   "instructionsEditor.title": {
     "defaultMessage": "Редактор инструкций"
+  },
+  "interruptedRun.advice": {
+    "defaultMessage": "Сохранённые результаты доступны. Перед продолжением проверьте, что уже сделано."
+  },
+  "interruptedRun.draft": {
+    "defaultMessage": "Подготовить продолжение"
+  },
+  "interruptedRun.oom": {
+    "defaultMessage": "На сервере закончилась память."
+  },
+  "interruptedRun.prompt": {
+    "defaultMessage": "Проверь сохранённые результаты и текущие файлы. Продолжи только незавершённую работу. Спроси перед повторением действий с внешними последствиями."
+  },
+  "interruptedRun.restart": {
+    "defaultMessage": "Сервер перезапустился."
+  },
+  "interruptedRun.unknown": {
+    "defaultMessage": "Выполнение неожиданно остановилось."
   },
   "jsonSchemaEditor.cancel": {
     "defaultMessage": "Отмена"
@@ -3803,6 +3848,9 @@
   "sessions.close": {
     "defaultMessage": "Закрыть"
   },
+  "sessions.delete.busy": {
+    "defaultMessage": "Остановите активную задачу перед удалением этого чата."
+  },
   "sessions.delete.message": {
     "defaultMessage": "Удалить сеанс «{name}»? Это действие нельзя отменить."
   },
@@ -3889,6 +3937,9 @@
   },
   "sessions.toast.updated": {
     "defaultMessage": "Описание сеанса успешно обновлено"
+  },
+  "settings.agentLoop.operations.contextCompaction.capacity": {
+    "defaultMessage": "Токены ({count, number})"
   },
   "settings.appearance.description": {
     "defaultMessage": "Настройте, как goose отображается в вашей системе"
@@ -4262,12 +4313,6 @@
   "subRecipeModal.subtitle": {
     "defaultMessage": "Настройте подрецепт, который можно вызывать как инструмент при выполнении рецепта"
   },
-  "subagentSessionNotice.loadLatestProgress": {
-    "defaultMessage": "Загрузить последний прогресс"
-  },
-  "subagentSessionNotice.notice": {
-    "defaultMessage": "Прогресс субагента здесь не отображается в реальном времени."
-  },
   "switchModelModal.backToModelList": {
     "defaultMessage": "Назад к списку моделей"
   },
@@ -4391,6 +4436,177 @@
   "switchModelModal.useOtherProvider": {
     "defaultMessage": "Использовать другого провайдера"
   },
+  "team.acceptance": {
+    "defaultMessage": "Критерии приёмки"
+  },
+  "team.actionFailed": {
+    "defaultMessage": "Сбой запроса. {error}"
+  },
+  "team.activity": {
+    "defaultMessage": "Действия"
+  },
+  "team.approval": {
+    "defaultMessage": "Запрошен ввод"
+  },
+  "team.assignment": {
+    "defaultMessage": "Задание"
+  },
+  "team.assistant": {
+    "defaultMessage": "Ответ"
+  },
+  "team.attention": {
+    "defaultMessage": "Требуют внимания ({count})"
+  },
+  "team.background": {
+    "defaultMessage": "В фоне"
+  },
+  "team.blocked": {
+    "defaultMessage": "Заблокирован"
+  },
+  "team.cancel": {
+    "defaultMessage": "Остановить"
+  },
+  "team.cancelled": {
+    "defaultMessage": "Отменено"
+  },
+  "team.close": {
+    "defaultMessage": "Закрыть панель агентов"
+  },
+  "team.completed": {
+    "defaultMessage": "Завершено"
+  },
+  "team.confirm": {
+    "defaultMessage": "Остановить агента?"
+  },
+  "team.coordinator": {
+    "defaultMessage": "Координатор"
+  },
+  "team.created": {
+    "defaultMessage": "Создано"
+  },
+  "team.dependsOn": {
+    "defaultMessage": "Зависит от"
+  },
+  "team.dock": {
+    "defaultMessage": "Закрепить панель агентов"
+  },
+  "team.done": {
+    "defaultMessage": "Выполнено {done} из {total}"
+  },
+  "team.error": {
+    "defaultMessage": "Ошибка"
+  },
+  "team.execution": {
+    "defaultMessage": "Выполнение"
+  },
+  "team.expand": {
+    "defaultMessage": "Развернуть панель агентов"
+  },
+  "team.external": {
+    "defaultMessage": "Внешнее"
+  },
+  "team.failed": {
+    "defaultMessage": "Ошибка"
+  },
+  "team.files": {
+    "defaultMessage": "Назначенные файлы"
+  },
+  "team.foreground": {
+    "defaultMessage": "На переднем плане"
+  },
+  "team.instruction": {
+    "defaultMessage": "Дайте агенту указания…"
+  },
+  "team.interrupted": {
+    "defaultMessage": "Прервано"
+  },
+  "team.keep": {
+    "defaultMessage": "Продолжить"
+  },
+  "team.latest": {
+    "defaultMessage": "К последнему действию"
+  },
+  "team.loading": {
+    "defaultMessage": "Загрузка действий…"
+  },
+  "team.missing": {
+    "defaultMessage": "Этот агент недоступен."
+  },
+  "team.model": {
+    "defaultMessage": "Модель"
+  },
+  "team.noActivity": {
+    "defaultMessage": "Действий пока нет"
+  },
+  "team.note": {
+    "defaultMessage": "Общая заметка"
+  },
+  "team.open": {
+    "defaultMessage": "Посмотреть действия агента"
+  },
+  "team.output": {
+    "defaultMessage": "Результат"
+  },
+  "team.parent": {
+    "defaultMessage": "Кто назначил"
+  },
+  "team.prompt": {
+    "defaultMessage": "Инструкции"
+  },
+  "team.queued": {
+    "defaultMessage": "В очереди"
+  },
+  "team.recent": {
+    "defaultMessage": "Показаны последние действия"
+  },
+  "team.reconnect": {
+    "defaultMessage": "Обновления приостановлены"
+  },
+  "team.retry": {
+    "defaultMessage": "Повторить"
+  },
+  "team.role": {
+    "defaultMessage": "Роль"
+  },
+  "team.running": {
+    "defaultMessage": "В работе"
+  },
+  "team.runningCount": {
+    "defaultMessage": "В работе ({count})"
+  },
+  "team.sent": {
+    "defaultMessage": "Указания отправлены"
+  },
+  "team.session": {
+    "defaultMessage": "ID сеанса"
+  },
+  "team.steer": {
+    "defaultMessage": "Отправить указания"
+  },
+  "team.stopping": {
+    "defaultMessage": "Остановка запрошена"
+  },
+  "team.title": {
+    "defaultMessage": "Агенты"
+  },
+  "team.tokens": {
+    "defaultMessage": "Токены ({count, number})"
+  },
+  "team.tool": {
+    "defaultMessage": "Вызов инструмента"
+  },
+  "team.toolCount": {
+    "defaultMessage": "Вызовы инструментов ({count, number})"
+  },
+  "team.toolResult": {
+    "defaultMessage": "Результат инструмента"
+  },
+  "team.updated": {
+    "defaultMessage": "Последнее обновление"
+  },
+  "team.waiting": {
+    "defaultMessage": "Ожидает"
+  },
   "telemetryConsentPrompt.description": {
     "defaultMessage": "Хотите поделиться анонимными данными об использовании, чтобы помочь улучшить goose? Мы никогда не собираем ваши разговоры, код или персональные данные."
   },
@@ -4495,9 +4711,6 @@
   },
   "toolCallWithResponse.toolResultAlt": {
     "defaultMessage": "Результат инструмента"
-  },
-  "toolCallWithResponse.viewSubagentSession": {
-    "defaultMessage": "Просмотреть сеанс субагента"
   },
   "toolConfirmation.allowToolCallWithName": {
     "defaultMessage": "Разрешить {toolName}?"
@@ -4740,7 +4953,7 @@
     "defaultMessage": "Лимит блокировок"
   },
   "settings.agentLoop.operations.contextCompaction.description": {
-    "defaultMessage": "Сводит историю диалога до заполнения контекстного окна."
+    "defaultMessage": "Автоматически сокращает предыдущие сообщения с учётом контекстного окна каждой модели и оставляет место для ответа."
   },
   "settings.agentLoop.operations.contextCompaction.title": {
     "defaultMessage": "Сжатие контекста"
@@ -4783,12 +4996,6 @@
   },
   "settings.agentLoop.operations.stopHooks.title": {
     "defaultMessage": "Хуки остановки"
-  },
-  "settings.agentLoop.operations.threshold.label": {
-    "defaultMessage": "Порог %"
-  },
-  "settings.agentLoop.operations.tokenLimit.label": {
-    "defaultMessage": "Лимит токенов"
   },
   "settings.agentLoop.operations.toolPairCompaction.description": {
     "defaultMessage": "Сводит старые запросы и ответы инструментов для экономии контекста. Если поле пусто, порог выбирается автоматически."

@@ -171,6 +171,7 @@ const OUTPUT_PREVIEW_BYTES: usize = 10_000;
 
 const OUTPUT_SLOTS: usize = 8;
 const DEFAULT_CAPTURE_LIMIT_BYTES: usize = 10 * 1024 * 1024;
+const WORKER_CAPTURE_LIMIT_BYTES: usize = 1024 * 1024;
 /// Large enough that the biggest possible record always fits in half the budget.
 const MIN_CAPTURE_LIMIT_BYTES: usize = 1024;
 const MAX_SEGMENT_BYTES: usize = 64 * 1024;
@@ -196,7 +197,7 @@ struct TruncationInfo {
 pub struct ShellParams {
     pub command: String,
     /// Maximum time in seconds to allow the command to run before it is killed.
-    /// If omitted, defaults to DEFAULT_EXTENSION_TIMEOUT.
+    /// Defaults to the extension timeout. Workers also have an operator-set ceiling.
     #[serde(default)]
     pub timeout_secs: Option<u64>,
 }
@@ -266,8 +267,15 @@ impl ShellTool {
         session_id: Option<&str>,
         cancellation_token: CancellationToken,
     ) -> CallToolResult {
-        self.shell_with_cwd_and_emitter(params, working_dir, session_id, None, cancellation_token)
-            .await
+        self.shell_with_cwd_and_emitter(
+            params,
+            working_dir,
+            session_id,
+            None,
+            cancellation_token,
+            false,
+        )
+        .await
     }
 
     pub(crate) async fn shell_with_cwd_and_emitter(
@@ -277,6 +285,7 @@ impl ShellTool {
         session_id: Option<&str>,
         notification_emitter: Option<ToolCallNotificationEmitter>,
         cancellation_token: CancellationToken,
+        worker: bool,
     ) -> CallToolResult {
         if params.command.trim().is_empty() {
             return Self::error_result("Command cannot be empty.", None);
@@ -292,9 +301,10 @@ impl ShellTool {
             );
         }
 
+        let limits = ShellLimits::resolve(params.timeout_secs, worker);
         let execution = match run_command(
             &params.command,
-            params.timeout_secs,
+            limits,
             working_dir,
             session_id,
             notification_emitter,
@@ -313,9 +323,11 @@ impl ShellTool {
             execution.dropped_stdout_bytes,
             execution.dropped_stderr_bytes,
         );
+        drop(execution.records);
 
         let (stdout, _) = preview_output(&raw_stdout);
         let (stderr, _) = preview_output(&raw_stderr);
+        drop((raw_stdout, raw_stderr));
 
         let shell_output = ShellOutput {
             stdout,
@@ -341,7 +353,7 @@ impl ShellTool {
         let is_error = if execution.timed_out {
             rendered.push_str(&format!(
                 "\n\nCommand timed out after {} seconds",
-                resolve_shell_timeout(params.timeout_secs)
+                limits.timeout_secs
             ));
             true
         } else {
@@ -499,18 +511,56 @@ fn resolve_shell_timeout(timeout_secs: Option<u64>) -> u64 {
     })
 }
 
+#[derive(Clone, Copy)]
+struct ShellLimits {
+    worker: bool,
+    timeout_secs: u64,
+    capture_bytes: usize,
+}
+
+impl ShellLimits {
+    fn resolve(requested: Option<u64>, worker: bool) -> Self {
+        let mut limits = Self {
+            worker,
+            timeout_secs: resolve_shell_timeout(requested),
+            capture_bytes: capture_limit_bytes(),
+        };
+        if worker {
+            let ceiling = crate::config::Config::global()
+                .get_param::<u64>("GOOSE_TEAM_SHELL_TIMEOUT_SECS")
+                .ok()
+                .filter(|secs| *secs > 0);
+            // A zero shell timeout normally means unlimited. A delegated command
+            // must release its worker slot even if the model requests zero.
+            if limits.timeout_secs == 0 {
+                limits.timeout_secs = ceiling.unwrap_or(crate::config::DEFAULT_EXTENSION_TIMEOUT);
+            } else if let Some(ceiling) = ceiling {
+                limits.timeout_secs = limits.timeout_secs.min(ceiling);
+            }
+            limits.capture_bytes = limits.capture_bytes.min(WORKER_CAPTURE_LIMIT_BYTES);
+        }
+        limits
+    }
+}
+
 async fn run_command(
     command_line: &str,
-    timeout_secs: Option<u64>,
+    limits: ShellLimits,
     working_dir: Option<&std::path::Path>,
     session_id: Option<&str>,
     notification_emitter: Option<ToolCallNotificationEmitter>,
     cancellation_token: CancellationToken,
 ) -> Result<ExecutionOutput, String> {
-    let capture_limit = capture_limit_bytes();
-    let deadline = Some(resolve_shell_timeout(timeout_secs))
-        .filter(|secs| *secs > 0)
-        .map(|secs| tokio::time::Instant::now() + Duration::from_secs(secs));
+    let capture_limit = limits.capture_bytes;
+    let deadline = if limits.timeout_secs == 0 {
+        None
+    } else {
+        Some(
+            tokio::time::Instant::now()
+                .checked_add(Duration::from_secs(limits.timeout_secs))
+                .ok_or("Shell timeout is too large")?,
+        )
+    };
     let not_started = |timed_out| ExecutionOutput {
         records: Vec::new(),
         head_record_count: 0,
@@ -522,6 +572,16 @@ async fn run_command(
         output_collection_error: None,
     };
 
+    let _permit = if limits.worker {
+        tokio::select! {
+            biased;
+            _ = cancellation_token.cancelled() => return Ok(not_started(false)),
+            _ = sleep_until_deadline(deadline) => return Ok(not_started(true)),
+            permit = super::worker_limits::slot() => permit,
+        }
+    } else {
+        None
+    };
     let mut command = tokio::select! {
         biased;
         _ = cancellation_token.cancelled() => return Ok(not_started(false)),
@@ -557,8 +617,21 @@ async fn run_command(
     )));
     let abort_handle = output_task.abort_handle();
 
+    #[cfg(target_os = "linux")]
+    let group = process.child.id().expect("freshly spawned shell has a PID");
+    let memory_limit = async {
+        #[cfg(target_os = "linux")]
+        if limits.worker {
+            return super::worker_limits::over_budget(group).await;
+        }
+        std::future::pending::<String>().await
+    };
     let mut timed_out = false;
     let exit_code = tokio::select! {
+        reason = memory_limit => {
+            process.kill().await.map_err(|error| format!("{reason} Failed to stop worker shell: {error}"))?;
+            return Err(reason);
+        }
         result = process.wait() => result
             .map_err(|error| format!("Failed waiting on shell command: {}", error))?
             .code(),
@@ -939,6 +1012,9 @@ async fn collect_tagged_lines(
                     }
                 }
                 capture.lock().unwrap().push(record);
+                // Thousands of short lines can be ready after a single pipe read.
+                // Give the cancellation and deadline futures time to run.
+                tokio::task::consume_budget().await;
             }
             _ = flush_interval.tick(), if output_batcher.is_some() => {
                 if let Some(output_batcher) = output_batcher.as_mut() {
@@ -1008,8 +1084,7 @@ fn render_output(
 }
 
 fn preview_output(full_output: &str) -> (String, Option<String>) {
-    let lines: Vec<&str> = full_output.split('\n').collect();
-    let total_lines = lines.len();
+    let total_lines = full_output.split('\n').count();
     let total_bytes = full_output.len();
 
     let exceeded_lines = total_lines > OUTPUT_LIMIT_LINES;
@@ -1019,8 +1094,11 @@ fn preview_output(full_output: &str) -> (String, Option<String>) {
         return (full_output.to_string(), None);
     }
 
-    let preview_start = total_lines.saturating_sub(OUTPUT_PREVIEW_LINES);
-    let preview = truncate_preview_bytes(lines[preview_start..].join("\n"));
+    let preview_start = full_output
+        .rmatch_indices('\n')
+        .nth(OUTPUT_PREVIEW_LINES - 1)
+        .map_or(0, |(index, _)| index + 1);
+    let preview = truncate_preview_bytes(full_output.get(preview_start..).unwrap());
 
     let reason = if exceeded_lines {
         format!("Output exceeded {OUTPUT_LIMIT_LINES} line limit ({total_lines} lines total).")
@@ -1038,9 +1116,9 @@ fn preview_output(full_output: &str) -> (String, Option<String>) {
 /// newlines (progress bars using `\r`, minified or base64 content) cannot
 /// smuggle an unbounded preview past the line-based truncation.
 #[allow(clippy::string_slice)] // The start index is snapped to a char boundary.
-fn truncate_preview_bytes(preview: String) -> String {
+fn truncate_preview_bytes(preview: &str) -> String {
     if preview.len() <= OUTPUT_PREVIEW_BYTES {
-        return preview;
+        return preview.to_owned();
     }
     let mut start = preview.len() - OUTPUT_PREVIEW_BYTES;
     while !preview.is_char_boundary(start) {
@@ -1125,6 +1203,7 @@ mod tests {
                 None,
                 Some(ToolCallNotificationEmitter::new(sender)),
                 CancellationToken::new(),
+                false,
             )
             .await;
 
@@ -1279,6 +1358,19 @@ mod tests {
 
         assert_eq!(dropped, 0);
         assert_eq!(stdout.as_bytes(), input);
+    }
+
+    #[tokio::test]
+    async fn worker_shell_capture_and_preview_bound_lines_without_newlines() {
+        let mut input = vec![b'x'; 4 * WORKER_CAPTURE_LIMIT_BYTES];
+        input.extend_from_slice(b"last bytes");
+        let (stdout, dropped) = capture_stdout(input, WORKER_CAPTURE_LIMIT_BYTES).await;
+        assert!(dropped >= 3 * WORKER_CAPTURE_LIMIT_BYTES);
+        assert!(stdout.len() <= WORKER_CAPTURE_LIMIT_BYTES);
+        let (preview, reason) = preview_output(&stdout);
+        assert!(reason.is_some());
+        assert!(preview.ends_with("last bytes"));
+        assert_eq!(preview.len(), OUTPUT_PREVIEW_BYTES);
     }
 
     #[tokio::test]
@@ -1685,7 +1777,7 @@ mod tests {
     #[test]
     fn truncate_preview_bytes_respects_char_boundaries() {
         let preview = "é".repeat(OUTPUT_PREVIEW_BYTES);
-        let truncated = truncate_preview_bytes(preview);
+        let truncated = truncate_preview_bytes(&preview);
         assert!(truncated.len() <= OUTPUT_PREVIEW_BYTES);
         assert!(truncated.chars().all(|c| c == 'é'));
     }
@@ -1809,6 +1901,40 @@ mod tests {
     #[test]
     fn resolve_shell_timeout_prefers_explicit_value() {
         assert_eq!(resolve_shell_timeout(Some(42)), 42);
+    }
+
+    #[test]
+    fn worker_shell_limits_preserve_short_requests_and_normal_sessions() {
+        let _env = env_lock::lock_env([
+            ("GOOSE_DEFAULT_EXTENSION_TIMEOUT", Some("90")),
+            ("GOOSE_TEAM_SHELL_TIMEOUT_SECS", Some("45")),
+            ("GOOSE_SHELL_CAPTURE_LIMIT_BYTES", Some("4194304")),
+        ]);
+        for requested in [None, Some(0), Some(u64::MAX)] {
+            let limits = ShellLimits::resolve(requested, true);
+            assert_eq!(limits.timeout_secs, 45);
+            assert_eq!(limits.capture_bytes, WORKER_CAPTURE_LIMIT_BYTES);
+        }
+        assert_eq!(ShellLimits::resolve(Some(4), true).timeout_secs, 4);
+        let normal = ShellLimits::resolve(Some(3600), false);
+        assert_eq!(normal.timeout_secs, 3600);
+        assert_eq!(normal.capture_bytes, 4194304);
+        assert_eq!(ShellLimits::resolve(Some(0), false).timeout_secs, 0);
+    }
+
+    #[test]
+    fn worker_shell_zero_ceiling_cannot_disable_timeout() {
+        let _env = env_lock::lock_env([
+            ("GOOSE_TEAM_SHELL_TIMEOUT_SECS", Some("0")),
+            ("GOOSE_SHELL_CAPTURE_LIMIT_BYTES", Some("65536")),
+        ]);
+        assert_eq!(ShellLimits::resolve(Some(7200), true).timeout_secs, 7200);
+        let limits = ShellLimits::resolve(Some(0), true);
+        assert_eq!(
+            limits.timeout_secs,
+            crate::config::DEFAULT_EXTENSION_TIMEOUT
+        );
+        assert_eq!(limits.capture_bytes, 65536);
     }
 
     #[test]

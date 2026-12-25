@@ -227,6 +227,7 @@ impl TestPipeline {
                 },
                 cancel,
                 services.runtime.steer_queue(&self.session_id),
+                crate::agents::orchestration::team(services, &self.session_id, None),
             )
             .await
             .expect("state machine should build")
@@ -938,8 +939,7 @@ async fn build_test_pipeline(
             tool_pair_summarization: true,
             defer_tools: false,
             always_load_tools: Vec::new(),
-            compaction_threshold: COMPACTION_THRESHOLD,
-            compaction_token_limit: usize::MAX,
+            compaction_threshold: Some(COMPACTION_THRESHOLD),
             standalone_compaction: false,
             tool_call_cutoff: None,
             auto_effort: None,

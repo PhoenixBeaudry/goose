@@ -99,12 +99,7 @@ function GooseMessage({
       message.metadata.outputTokenLimitKind ?? (isOutputTokenLimitFallback ? 'empty' : 'partial')
     ];
   const elicitationData =
-    elicitationContent?.data.actionType === 'elicitation'
-      ? (elicitationContent.data as typeof elicitationContent.data & {
-          isSubmitted?: boolean;
-          isCancelled?: boolean;
-        })
-      : undefined;
+    elicitationContent?.data.actionType === 'elicitation' ? elicitationContent.data : undefined;
 
   return (
     <div className="goose-message flex w-[90%] justify-start min-w-0">

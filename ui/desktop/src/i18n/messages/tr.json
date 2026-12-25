@@ -1,4 +1,31 @@
 {
+  "agentQuestion.answer": {
+    "defaultMessage": "Yanıtınız"
+  },
+  "agentQuestion.answered": {
+    "defaultMessage": "Yanıtlandı"
+  },
+  "agentQuestion.custom": {
+    "defaultMessage": "Kendi yanıtınızı yazın…"
+  },
+  "agentQuestion.external": {
+    "defaultMessage": "Harici sunucu"
+  },
+  "agentQuestion.recommended": {
+    "defaultMessage": "Önerilen"
+  },
+  "agentQuestion.respond": {
+    "defaultMessage": "Soruyu yanıtla"
+  },
+  "agentQuestion.send": {
+    "defaultMessage": "Yanıtı gönder"
+  },
+  "agentQuestion.skip": {
+    "defaultMessage": "Atla"
+  },
+  "agentQuestion.skipped": {
+    "defaultMessage": "Atlandı"
+  },
   "announcementModal.gotIt": {
     "defaultMessage": "Anladım!"
   },
@@ -1534,6 +1561,24 @@
   },
   "instructionsEditor.title": {
     "defaultMessage": "Talimat Düzenleyicisi"
+  },
+  "interruptedRun.advice": {
+    "defaultMessage": "Kaydedilen ilerleme korunuyor. Devam etmeden önce tamamlanan işleri kontrol edin."
+  },
+  "interruptedRun.draft": {
+    "defaultMessage": "Devam taslağı hazırla"
+  },
+  "interruptedRun.oom": {
+    "defaultMessage": "Sunucunun belleği tükendi."
+  },
+  "interruptedRun.prompt": {
+    "defaultMessage": "Kaydedilen ilerlemeyi ve mevcut dosyaları incele. Yalnızca tamamlanmamış işlere devam et. Dışarıya etkisi olan bir işlemi tekrarlamadan önce sor."
+  },
+  "interruptedRun.restart": {
+    "defaultMessage": "Sunucu yeniden başlatıldı."
+  },
+  "interruptedRun.unknown": {
+    "defaultMessage": "Çalışma beklenmedik şekilde durdu."
   },
   "jsonSchemaEditor.cancel": {
     "defaultMessage": "İptal"
@@ -3803,6 +3848,9 @@
   "sessions.close": {
     "defaultMessage": "Kapat"
   },
+  "sessions.delete.busy": {
+    "defaultMessage": "Bu sohbeti silmeden önce etkin görevi durdurun."
+  },
   "sessions.delete.message": {
     "defaultMessage": "\"{name}\" oturumunu silmek istediğinizden emin misiniz? Bu eylem geri alınamaz."
   },
@@ -3889,6 +3937,9 @@
   },
   "sessions.toast.updated": {
     "defaultMessage": "Oturum açıklaması başarıyla güncellendi"
+  },
+  "settings.agentLoop.operations.contextCompaction.capacity": {
+    "defaultMessage": "{count, number} token"
   },
   "settings.appearance.description": {
     "defaultMessage": "goose'nin sisteminizde nasıl görüneceğini yapılandırın"
@@ -4262,12 +4313,6 @@
   "subRecipeModal.subtitle": {
     "defaultMessage": "Tarif yürütme sırasında araç olarak çağrılabilecek bir alt tarif yapılandırın"
   },
-  "subagentSessionNotice.loadLatestProgress": {
-    "defaultMessage": "En son ilerlemeyi yükle"
-  },
-  "subagentSessionNotice.notice": {
-    "defaultMessage": "Alt ajan ilerlemesi burada canlı olarak gösterilmez."
-  },
   "switchModelModal.backToModelList": {
     "defaultMessage": "Model listesine geri dön"
   },
@@ -4391,6 +4436,177 @@
   "switchModelModal.useOtherProvider": {
     "defaultMessage": "Başka sağlayıcı kullan"
   },
+  "team.acceptance": {
+    "defaultMessage": "Kabul ölçütleri"
+  },
+  "team.actionFailed": {
+    "defaultMessage": "İstek başarısız oldu. {error}"
+  },
+  "team.activity": {
+    "defaultMessage": "Etkinlik"
+  },
+  "team.approval": {
+    "defaultMessage": "Girdi istendi"
+  },
+  "team.assignment": {
+    "defaultMessage": "Görev"
+  },
+  "team.assistant": {
+    "defaultMessage": "Yanıt"
+  },
+  "team.attention": {
+    "defaultMessage": "İlgilenilmesi gerekiyor ({count})"
+  },
+  "team.background": {
+    "defaultMessage": "Arka plan"
+  },
+  "team.blocked": {
+    "defaultMessage": "Engellendi"
+  },
+  "team.cancel": {
+    "defaultMessage": "Durdur"
+  },
+  "team.cancelled": {
+    "defaultMessage": "İptal edildi"
+  },
+  "team.close": {
+    "defaultMessage": "Ajan panelini kapat"
+  },
+  "team.completed": {
+    "defaultMessage": "Tamamlandı"
+  },
+  "team.confirm": {
+    "defaultMessage": "Ajan durdurulsun mu?"
+  },
+  "team.coordinator": {
+    "defaultMessage": "Koordinatör"
+  },
+  "team.created": {
+    "defaultMessage": "Oluşturulma"
+  },
+  "team.dependsOn": {
+    "defaultMessage": "Bağımlılıklar"
+  },
+  "team.dock": {
+    "defaultMessage": "Ajan panelini yana sabitle"
+  },
+  "team.done": {
+    "defaultMessage": "{total} görevden {done} tanesi tamamlandı"
+  },
+  "team.error": {
+    "defaultMessage": "Hata"
+  },
+  "team.execution": {
+    "defaultMessage": "Çalıştırma"
+  },
+  "team.expand": {
+    "defaultMessage": "Ajan panelini genişlet"
+  },
+  "team.external": {
+    "defaultMessage": "Harici"
+  },
+  "team.failed": {
+    "defaultMessage": "Başarısız"
+  },
+  "team.files": {
+    "defaultMessage": "Atanan dosyalar"
+  },
+  "team.foreground": {
+    "defaultMessage": "Ön plan"
+  },
+  "team.instruction": {
+    "defaultMessage": "Bu ajana talimat verin…"
+  },
+  "team.interrupted": {
+    "defaultMessage": "Kesildi"
+  },
+  "team.keep": {
+    "defaultMessage": "Devam et"
+  },
+  "team.latest": {
+    "defaultMessage": "En sona git"
+  },
+  "team.loading": {
+    "defaultMessage": "Etkinlik yükleniyor…"
+  },
+  "team.missing": {
+    "defaultMessage": "Bu ajan kullanılamıyor."
+  },
+  "team.model": {
+    "defaultMessage": "Model"
+  },
+  "team.noActivity": {
+    "defaultMessage": "Henüz etkinlik yok"
+  },
+  "team.note": {
+    "defaultMessage": "Paylaşılan not"
+  },
+  "team.open": {
+    "defaultMessage": "Ajan etkinliğini görüntüle"
+  },
+  "team.output": {
+    "defaultMessage": "Çıktı"
+  },
+  "team.parent": {
+    "defaultMessage": "Atayan"
+  },
+  "team.prompt": {
+    "defaultMessage": "Talimatlar"
+  },
+  "team.queued": {
+    "defaultMessage": "Sırada"
+  },
+  "team.recent": {
+    "defaultMessage": "Son etkinlikler gösteriliyor"
+  },
+  "team.reconnect": {
+    "defaultMessage": "Güncellemeler duraklatıldı"
+  },
+  "team.retry": {
+    "defaultMessage": "Tekrar dene"
+  },
+  "team.role": {
+    "defaultMessage": "Rol"
+  },
+  "team.running": {
+    "defaultMessage": "Çalışıyor"
+  },
+  "team.runningCount": {
+    "defaultMessage": "{count} çalışıyor"
+  },
+  "team.sent": {
+    "defaultMessage": "Talimat gönderildi"
+  },
+  "team.session": {
+    "defaultMessage": "Oturum kimliği"
+  },
+  "team.steer": {
+    "defaultMessage": "Talimat gönder"
+  },
+  "team.stopping": {
+    "defaultMessage": "Durdurma istendi"
+  },
+  "team.title": {
+    "defaultMessage": "Ajanlar"
+  },
+  "team.tokens": {
+    "defaultMessage": "{count, number} token"
+  },
+  "team.tool": {
+    "defaultMessage": "Araç çağrısı"
+  },
+  "team.toolCount": {
+    "defaultMessage": "{count, number} araç çağrısı"
+  },
+  "team.toolResult": {
+    "defaultMessage": "Araç sonucu"
+  },
+  "team.updated": {
+    "defaultMessage": "Son güncelleme"
+  },
+  "team.waiting": {
+    "defaultMessage": "Bekliyor"
+  },
   "telemetryConsentPrompt.description": {
     "defaultMessage": "goose'nin iyileştirilmesine yardımcı olmak için anonim kullanım verilerini paylaşmak ister misiniz? Konuşmalarınızı, kodlarınızı veya kişisel verilerinizi asla toplamıyoruz."
   },
@@ -4495,9 +4711,6 @@
   },
   "toolCallWithResponse.toolResultAlt": {
     "defaultMessage": "Araç sonucu"
-  },
-  "toolCallWithResponse.viewSubagentSession": {
-    "defaultMessage": "Alt temsilci oturumunu görüntüle"
   },
   "toolConfirmation.allowToolCallWithName": {
     "defaultMessage": "{toolName}'ye izin verilsin mi?"
@@ -4740,7 +4953,7 @@
     "defaultMessage": "Engelleme sınırı"
   },
   "settings.agentLoop.operations.contextCompaction.description": {
-    "defaultMessage": "Bağlam penceresi dolmadan önce konuşma geçmişini özetler."
+    "defaultMessage": "Önceki mesajları her modelin bağlam penceresine göre otomatik olarak özetler ve yanıt için yer bırakır."
   },
   "settings.agentLoop.operations.contextCompaction.title": {
     "defaultMessage": "Bağlam sıkıştırma"
@@ -4783,12 +4996,6 @@
   },
   "settings.agentLoop.operations.stopHooks.title": {
     "defaultMessage": "Durdurma kancaları"
-  },
-  "settings.agentLoop.operations.threshold.label": {
-    "defaultMessage": "Eşik %"
-  },
-  "settings.agentLoop.operations.tokenLimit.label": {
-    "defaultMessage": "Jeton sınırı"
   },
   "settings.agentLoop.operations.toolPairCompaction.description": {
     "defaultMessage": "Bağlamdan tasarruf etmek için eski araç isteklerini ve yanıtlarını özetler. Boş bırakıldığında kesme noktası otomatik belirlenir."

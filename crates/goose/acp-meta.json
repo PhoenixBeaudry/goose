@@ -61,6 +61,16 @@
       "responseType": "EmptyResponse"
     },
     {
+      "method": "_goose/unstable/session/team",
+      "requestType": "GetAgentTeamRequest_unstable",
+      "responseType": "GetAgentTeamResponse_unstable"
+    },
+    {
+      "method": "_goose/unstable/session/team/control",
+      "requestType": "ControlAgentRequest_unstable",
+      "responseType": "EmptyResponse"
+    },
+    {
       "method": "_goose/unstable/session/steer",
       "requestType": "SteerSessionRequest_unstable",
       "responseType": "SteerSessionResponse_unstable"

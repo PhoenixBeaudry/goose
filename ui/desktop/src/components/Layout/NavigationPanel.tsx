@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
-import { AudioLines, ChevronDown, ChevronRight } from 'lucide-react';
+import { AudioLines, ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useNavigationContext } from './NavigationContext';
 import { useConfig } from '../ConfigContext';
@@ -14,6 +14,7 @@ import {
 import { AppEvents } from '../../constants/events';
 import { InlineEditText } from '../common/InlineEditText';
 import { SessionIndicators } from '../SessionIndicators';
+import { DeleteSessionDialog, deleteLabels } from '../sessions/DeleteSessionDialog';
 import { acpRenameSession, type SessionListItem } from '../../acp/sessions';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/Tooltip';
 import { formatMessageTimestamp } from '../../utils/timeUtils';
@@ -120,6 +121,7 @@ interface SessionRowProps {
   status: SessionStatus | undefined;
   onClick: () => void;
   onRenamed: () => void;
+  onDelete: (session: SessionListItem) => void;
 }
 
 const formatTimestamp = (value?: string): string | null => {
@@ -176,11 +178,13 @@ const SessionRow: React.FC<SessionRowProps> = ({
   status,
   onClick,
   onRenamed,
+  onDelete,
 }) => {
   const intl = useIntl();
   const [isEditing, setIsEditing] = useState(false);
   const [tooltipOpen, setTooltipOpen] = useState(false);
   const isStreaming = status?.streamState === 'streaming';
+  const busy = isStreaming || status?.streamState === 'loading' || isLiveVoiceActive;
   const hasError = status?.streamState === 'error';
   const hasUnread = status?.hasUnreadActivity ?? false;
 
@@ -198,7 +202,7 @@ const SessionRow: React.FC<SessionRowProps> = ({
         <div
           onClick={() => !isEditing && onClick()}
           className={cn(
-            'flex items-center gap-2 px-3 py-1.5 rounded-full cursor-pointer text-sm',
+            'flex items-center gap-2 ps-3 pe-1.5 py-1.5 rounded-full cursor-pointer text-sm',
             'hover:bg-background-tertiary/60 transition-colors',
             active && 'bg-background-tertiary'
           )}
@@ -229,6 +233,24 @@ const SessionRow: React.FC<SessionRowProps> = ({
             />
           )}
           <SessionIndicators isStreaming={isStreaming} hasUnread={hasUnread} hasError={hasError} />
+          {!isEditing && (
+            <button
+              type="button"
+              className="-my-1 flex size-6 shrink-0 items-center justify-center rounded-full text-text-secondary hover:bg-red-500/10 hover:text-red-700 focus-visible:ring-2 aria-disabled:opacity-40 aria-disabled:cursor-not-allowed dark:hover:text-red-300"
+              title={intl.formatMessage(busy ? deleteLabels.busy : deleteLabels.action)}
+              aria-label={
+                intl.formatMessage(deleteLabels.action) + ' – ' + (session.name || session.id)
+              }
+              aria-disabled={busy}
+              onClick={(event) => {
+                event.stopPropagation();
+                setTooltipOpen(false);
+                if (!busy) onDelete(session);
+              }}
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          )}
         </div>
       </TooltipTrigger>
       <TooltipContent side="right" align="start" className="max-w-xs text-left">
@@ -309,6 +331,7 @@ export const Navigation: React.FC<{
     }
   }, [isNavExpanded, fetchSessions]);
 
+  const [sessionToDelete, setSessionToDelete] = useState<SessionListItem | null>(null);
   const [isChatsExpanded, setIsChatsExpanded] = useState(true);
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(new Set());
 
@@ -398,6 +421,7 @@ export const Navigation: React.FC<{
                             handleSessionClick(session.id);
                           }}
                           onRenamed={fetchSessions}
+                          onDelete={setSessionToDelete}
                         />
                       ))}
                   </React.Fragment>
@@ -416,6 +440,7 @@ export const Navigation: React.FC<{
                     handleSessionClick(session.id);
                   }}
                   onRenamed={fetchSessions}
+                  onDelete={setSessionToDelete}
                 />
               ))
             )}
@@ -430,6 +455,20 @@ export const Navigation: React.FC<{
           onClick={() => handleNavClick(SETTINGS_NAV_ITEM.path)}
         />
       </div>
+      {sessionToDelete && (
+        <DeleteSessionDialog
+          session={sessionToDelete}
+          busy={
+            sessionToDelete.id === activeLiveVoiceSessionId ||
+            sessionStatuses.get(sessionToDelete.id)?.streamState === 'streaming' ||
+            sessionStatuses.get(sessionToDelete.id)?.streamState === 'loading'
+          }
+          onClose={() => setSessionToDelete(null)}
+          onDeleted={() => {
+            if (sessionToDelete.id === activeSessionId) handleNavClick('/');
+          }}
+        />
+      )}
     </motion.div>
   );
 };

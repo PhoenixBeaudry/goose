@@ -24,36 +24,39 @@ use tracing::Instrument;
 
 pub use oi_kit_context_management::DEFAULT_COMPACTION_THRESHOLD;
 
-/// Starts compaction with headroom below OpenAI's long-context price tier
-/// (above 272k input tokens). This is not a maximum request size.
-pub const DEFAULT_AUTO_COMPACT_TOKEN_LIMIT: usize = 225_000;
-
 pub(crate) const TOOLCALL_SUMMARIZATION_BATCH_SIZE: usize = 10;
 
-/// The configured threshold, lowered so compaction starts by the token limit.
-pub fn auto_compact_threshold(context_limit: usize) -> f64 {
-    let config = Config::global();
-    capped_compaction_threshold(
-        config
-            .get_param::<f64>("GOOSE_AUTO_COMPACT_THRESHOLD")
-            .unwrap_or(DEFAULT_COMPACTION_THRESHOLD),
-        config
-            .get_param::<usize>("GOOSE_AUTO_COMPACT_TOKEN_LIMIT")
-            .unwrap_or(DEFAULT_AUTO_COMPACT_TOKEN_LIMIT),
-        context_limit,
-    )
-}
-
-/// `threshold` of the context, but never more than `token_limit` tokens.
-pub fn capped_compaction_threshold(
-    threshold: f64,
-    token_limit: usize,
-    context_limit: usize,
-) -> f64 {
+/// Use the current model window, even when older clients saved a percentage
+/// and absolute cap in config.yaml. Process environment overrides are explicit.
+pub fn auto_compact_threshold(context_limit: usize, max_output: Option<i32>) -> f64 {
+    let threshold = std::env::var("GOOSE_AUTO_COMPACT_THRESHOLD")
+        .ok()
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|value| value.is_finite())
+        .unwrap_or_else(|| {
+            if context_limit == 0 {
+                return DEFAULT_COMPACTION_THRESHOLD;
+            }
+            // Some providers advertise the entire window as maximum output.
+            // Reserve space for the reply without starving the prompt.
+            let reserve = max_output
+                .and_then(|tokens| usize::try_from(tokens).ok())
+                .unwrap_or_default()
+                .min(context_limit / 2);
+            DEFAULT_COMPACTION_THRESHOLD
+                .min((context_limit - reserve) as f64 / context_limit as f64)
+        });
     if threshold <= 0.0 || threshold >= 1.0 || context_limit == 0 {
         return threshold;
     }
-    threshold.min(token_limit as f64 / context_limit as f64)
+    match std::env::var("GOOSE_AUTO_COMPACT_TOKEN_LIMIT")
+        .ok()
+        .and_then(|s| s.parse::<usize>().ok())
+        .filter(|limit| *limit > 0)
+    {
+        Some(limit) => threshold.min(limit as f64 / context_limit as f64),
+        None => threshold,
+    }
 }
 
 pub(crate) fn tool_pair_summarization_enabled() -> bool {
@@ -81,8 +84,7 @@ pub fn is_compaction_summary(message: &Message) -> bool {
             }))
 }
 
-/// Estimate the tokens of the agent-visible messages, counted the same way
-/// as the fallback estimation in `check_if_compaction_needed`.
+/// Estimate the tokens of the agent-visible messages.
 pub(crate) async fn count_context_tokens(messages: &[Message]) -> Result<i64> {
     let counter = create_token_counter()
         .await
@@ -93,54 +95,6 @@ pub(crate) async fn count_context_tokens(messages: &[Message]) -> Result<i64> {
         .map(|message| counter.count_message_tokens(message))
         .sum();
     Ok(total.try_into()?)
-}
-
-/// Check if messages exceed the auto-compaction threshold
-pub async fn check_if_compaction_needed(
-    provider: &dyn Provider,
-    conversation: &Conversation,
-    threshold_override: Option<f64>,
-    session: &crate::session::Session,
-) -> Result<bool> {
-    if provider.manages_own_context() {
-        return Ok(false);
-    }
-
-    let messages = conversation.messages();
-
-    let model_config = session
-        .model_config
-        .clone()
-        .unwrap_or_else(|| ModelConfig::new("unknown"));
-    let context_limit =
-        crate::context_limit::get_context_limit(provider, &model_config.model_name).await?;
-    let threshold = threshold_override.unwrap_or_else(|| auto_compact_threshold(context_limit));
-
-    let (current_tokens, _token_source) = match session.usage.total_tokens {
-        Some(tokens) => (tokens as usize, "session metadata"),
-        None => {
-            let token_counter = create_token_counter()
-                .await
-                .map_err(|e| anyhow::anyhow!("Failed to create token counter: {}", e))?;
-
-            let estimated: usize = messages
-                .iter()
-                .filter(|message| message.is_agent_visible())
-                .map(|message| token_counter.count_message_tokens(message))
-                .sum();
-
-            (estimated, "estimated")
-        }
-    };
-
-    let usage_ratio = current_tokens as f64 / context_limit as f64;
-
-    let needs_compaction = if threshold <= 0.0 || threshold >= 1.0 {
-        false // Auto-compact is disabled.
-    } else {
-        usage_ratio > threshold
-    };
-    Ok(needs_compaction)
 }
 
 pub(crate) struct GooseCompactionModel {
@@ -233,7 +187,7 @@ pub fn compute_tool_call_cutoff(context_limit: usize, compaction_threshold: f64)
         DEFAULT_COMPACTION_THRESHOLD
     };
     let effective_limit = (context_limit as f64 * threshold) as usize;
-    (3 * effective_limit / 20_000).clamp(10, 500)
+    (effective_limit.saturating_mul(3) / 20_000).clamp(10, 500)
 }
 
 pub fn tool_ids_to_summarize(
@@ -558,6 +512,7 @@ mod tests {
         assert_eq!(compute_tool_call_cutoff(10_000, 0.8), 10);
         // Clamp at maximum (500)
         assert_eq!(compute_tool_call_cutoff(10_000_000, 0.8), 500);
+        assert_eq!(compute_tool_call_cutoff(usize::MAX, 0.8), 500);
         // Lower compaction threshold means earlier summarization
         assert_eq!(compute_tool_call_cutoff(200_000, 0.3), 10); // 60K effective
         assert_eq!(compute_tool_call_cutoff(1_000_000, 0.5), 75); // 500K effective

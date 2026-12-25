@@ -27,6 +27,7 @@ pub struct ToolCallContext {
     tool_snapshot: Option<Arc<ToolSnapshot>>,
     notification_emitter: Option<ToolCallNotificationEmitter>,
     services: Option<Arc<StateMachineServices>>,
+    pub(crate) actions: Option<tokio::sync::mpsc::Sender<crate::conversation::message::Message>>,
 }
 
 impl ToolCallContext {
@@ -42,6 +43,7 @@ impl ToolCallContext {
             container: None,
             tool_snapshot: None,
             services: None,
+            actions: None,
             notification_emitter: None,
         }
     }
@@ -53,6 +55,10 @@ impl ToolCallContext {
 
     pub(crate) fn container(&self) -> Option<&Container> {
         self.container.as_ref()
+    }
+
+    pub(crate) fn services(&self) -> Option<&Arc<StateMachineServices>> {
+        self.services.as_ref()
     }
 
     pub(crate) fn with_services(mut self, services: Arc<StateMachineServices>) -> Self {

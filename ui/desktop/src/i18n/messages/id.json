@@ -1,4 +1,31 @@
 {
+  "agentQuestion.answer": {
+    "defaultMessage": "Jawaban Anda"
+  },
+  "agentQuestion.answered": {
+    "defaultMessage": "Dijawab"
+  },
+  "agentQuestion.custom": {
+    "defaultMessage": "Tulis jawaban Anda sendiri…"
+  },
+  "agentQuestion.external": {
+    "defaultMessage": "Backend eksternal"
+  },
+  "agentQuestion.recommended": {
+    "defaultMessage": "Disarankan"
+  },
+  "agentQuestion.respond": {
+    "defaultMessage": "Jawab pertanyaan"
+  },
+  "agentQuestion.send": {
+    "defaultMessage": "Kirim jawaban"
+  },
+  "agentQuestion.skip": {
+    "defaultMessage": "Lewati"
+  },
+  "agentQuestion.skipped": {
+    "defaultMessage": "Dilewati"
+  },
   "announcementModal.gotIt": {
     "defaultMessage": "Mengerti!"
   },
@@ -1534,6 +1561,24 @@
   },
   "instructionsEditor.title": {
     "defaultMessage": "Editor Instruksi"
+  },
+  "interruptedRun.advice": {
+    "defaultMessage": "Progres yang disimpan masih ada. Periksa pekerjaan yang sudah selesai sebelum melanjutkan."
+  },
+  "interruptedRun.draft": {
+    "defaultMessage": "Buat draf lanjutan"
+  },
+  "interruptedRun.oom": {
+    "defaultMessage": "Server kehabisan memori."
+  },
+  "interruptedRun.prompt": {
+    "defaultMessage": "Tinjau progres yang tersimpan dan file saat ini. Lanjutkan hanya pekerjaan yang belum selesai. Tanyakan sebelum mengulangi tindakan yang berdampak eksternal."
+  },
+  "interruptedRun.restart": {
+    "defaultMessage": "Server dimulai ulang."
+  },
+  "interruptedRun.unknown": {
+    "defaultMessage": "Proses berhenti secara tidak terduga."
   },
   "jsonSchemaEditor.cancel": {
     "defaultMessage": "Batal"
@@ -3803,6 +3848,9 @@
   "sessions.close": {
     "defaultMessage": "Tutup"
   },
+  "sessions.delete.busy": {
+    "defaultMessage": "Hentikan tugas aktif sebelum menghapus obrolan ini."
+  },
   "sessions.delete.message": {
     "defaultMessage": "Apakah Anda yakin ingin menghapus sesi \"{name}\"? Tindakan ini tidak dapat dibatalkan."
   },
@@ -3889,6 +3937,9 @@
   },
   "sessions.toast.updated": {
     "defaultMessage": "Deskripsi sesi berhasil diperbarui"
+  },
+  "settings.agentLoop.operations.contextCompaction.capacity": {
+    "defaultMessage": "{count, number} token"
   },
   "settings.appearance.description": {
     "defaultMessage": "Konfigurasikan tampilan goose di sistem Anda"
@@ -4262,12 +4313,6 @@
   "subRecipeModal.subtitle": {
     "defaultMessage": "Konfigurasikan subresep yang dapat dipanggil sebagai alat selama eksekusi resep"
   },
-  "subagentSessionNotice.loadLatestProgress": {
-    "defaultMessage": "Muat progres terbaru"
-  },
-  "subagentSessionNotice.notice": {
-    "defaultMessage": "Progres subagen tidak ditampilkan secara langsung di sini."
-  },
   "switchModelModal.backToModelList": {
     "defaultMessage": "Kembali ke daftar model"
   },
@@ -4391,6 +4436,177 @@
   "switchModelModal.useOtherProvider": {
     "defaultMessage": "Gunakan penyedia lain"
   },
+  "team.acceptance": {
+    "defaultMessage": "Kriteria penerimaan"
+  },
+  "team.actionFailed": {
+    "defaultMessage": "Permintaan gagal. {error}"
+  },
+  "team.activity": {
+    "defaultMessage": "Aktivitas"
+  },
+  "team.approval": {
+    "defaultMessage": "Masukan diminta"
+  },
+  "team.assignment": {
+    "defaultMessage": "Tugas"
+  },
+  "team.assistant": {
+    "defaultMessage": "Respons"
+  },
+  "team.attention": {
+    "defaultMessage": "Perlu perhatian ({count})"
+  },
+  "team.background": {
+    "defaultMessage": "Latar belakang"
+  },
+  "team.blocked": {
+    "defaultMessage": "Terblokir"
+  },
+  "team.cancel": {
+    "defaultMessage": "Hentikan"
+  },
+  "team.cancelled": {
+    "defaultMessage": "Dibatalkan"
+  },
+  "team.close": {
+    "defaultMessage": "Tutup panel agen"
+  },
+  "team.completed": {
+    "defaultMessage": "Selesai"
+  },
+  "team.confirm": {
+    "defaultMessage": "Hentikan agen?"
+  },
+  "team.coordinator": {
+    "defaultMessage": "Koordinator"
+  },
+  "team.created": {
+    "defaultMessage": "Dibuat"
+  },
+  "team.dependsOn": {
+    "defaultMessage": "Bergantung pada"
+  },
+  "team.dock": {
+    "defaultMessage": "Sematkan panel agen di samping"
+  },
+  "team.done": {
+    "defaultMessage": "{done} dari {total} selesai"
+  },
+  "team.error": {
+    "defaultMessage": "Kesalahan"
+  },
+  "team.execution": {
+    "defaultMessage": "Eksekusi"
+  },
+  "team.expand": {
+    "defaultMessage": "Perluas panel agen"
+  },
+  "team.external": {
+    "defaultMessage": "Eksternal"
+  },
+  "team.failed": {
+    "defaultMessage": "Gagal"
+  },
+  "team.files": {
+    "defaultMessage": "File yang ditugaskan"
+  },
+  "team.foreground": {
+    "defaultMessage": "Latar depan"
+  },
+  "team.instruction": {
+    "defaultMessage": "Beri arahan ke agen ini…"
+  },
+  "team.interrupted": {
+    "defaultMessage": "Terputus"
+  },
+  "team.keep": {
+    "defaultMessage": "Tetap jalankan"
+  },
+  "team.latest": {
+    "defaultMessage": "Ke yang terbaru"
+  },
+  "team.loading": {
+    "defaultMessage": "Memuat aktivitas…"
+  },
+  "team.missing": {
+    "defaultMessage": "Agen ini tidak tersedia."
+  },
+  "team.model": {
+    "defaultMessage": "Model"
+  },
+  "team.noActivity": {
+    "defaultMessage": "Belum ada aktivitas"
+  },
+  "team.note": {
+    "defaultMessage": "Catatan bersama"
+  },
+  "team.open": {
+    "defaultMessage": "Lihat aktivitas agen"
+  },
+  "team.output": {
+    "defaultMessage": "Keluaran"
+  },
+  "team.parent": {
+    "defaultMessage": "Ditugaskan oleh"
+  },
+  "team.prompt": {
+    "defaultMessage": "Instruksi"
+  },
+  "team.queued": {
+    "defaultMessage": "Dalam antrean"
+  },
+  "team.recent": {
+    "defaultMessage": "Menampilkan aktivitas terbaru"
+  },
+  "team.reconnect": {
+    "defaultMessage": "Pembaruan dijeda"
+  },
+  "team.retry": {
+    "defaultMessage": "Coba lagi"
+  },
+  "team.role": {
+    "defaultMessage": "Peran"
+  },
+  "team.running": {
+    "defaultMessage": "Berjalan"
+  },
+  "team.runningCount": {
+    "defaultMessage": "{count} berjalan"
+  },
+  "team.sent": {
+    "defaultMessage": "Arahan terkirim"
+  },
+  "team.session": {
+    "defaultMessage": "ID sesi"
+  },
+  "team.steer": {
+    "defaultMessage": "Kirim arahan"
+  },
+  "team.stopping": {
+    "defaultMessage": "Penghentian diminta"
+  },
+  "team.title": {
+    "defaultMessage": "Agen"
+  },
+  "team.tokens": {
+    "defaultMessage": "{count, number} token"
+  },
+  "team.tool": {
+    "defaultMessage": "Panggilan alat"
+  },
+  "team.toolCount": {
+    "defaultMessage": "{count, number} panggilan alat"
+  },
+  "team.toolResult": {
+    "defaultMessage": "Hasil alat"
+  },
+  "team.updated": {
+    "defaultMessage": "Pembaruan terakhir"
+  },
+  "team.waiting": {
+    "defaultMessage": "Menunggu"
+  },
   "telemetryConsentPrompt.description": {
     "defaultMessage": "Apakah Anda ingin membagikan data penggunaan anonim untuk membantu meningkatkan goose? Kami tidak pernah mengumpulkan percakapan, kode, atau data pribadi Anda."
   },
@@ -4495,9 +4711,6 @@
   },
   "toolCallWithResponse.toolResultAlt": {
     "defaultMessage": "Hasil alat"
-  },
-  "toolCallWithResponse.viewSubagentSession": {
-    "defaultMessage": "Lihat sesi subagen"
   },
   "toolConfirmation.allowToolCallWithName": {
     "defaultMessage": "Izinkan {toolName}?"
@@ -4740,7 +4953,7 @@
     "defaultMessage": "Batas pemblokiran"
   },
   "settings.agentLoop.operations.contextCompaction.description": {
-    "defaultMessage": "Meringkas riwayat percakapan sebelum jendela konteks penuh."
+    "defaultMessage": "Otomatis merangkum pesan sebelumnya sesuai jendela konteks setiap model dan menyisakan ruang untuk jawaban."
   },
   "settings.agentLoop.operations.contextCompaction.title": {
     "defaultMessage": "Pemadatan konteks"
@@ -4783,12 +4996,6 @@
   },
   "settings.agentLoop.operations.stopHooks.title": {
     "defaultMessage": "Hook penghentian"
-  },
-  "settings.agentLoop.operations.threshold.label": {
-    "defaultMessage": "Ambang %"
-  },
-  "settings.agentLoop.operations.tokenLimit.label": {
-    "defaultMessage": "Batas token"
   },
   "settings.agentLoop.operations.toolPairCompaction.description": {
     "defaultMessage": "Meringkas permintaan dan respons alat lama untuk menghemat konteks. Batas ditentukan otomatis jika dikosongkan."

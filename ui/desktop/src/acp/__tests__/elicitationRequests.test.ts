@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ACP_ELICITATION_TIMEOUT_SECONDS,
   cancelAcpElicitationRequestsForSession,
+  discardDisconnectedElicitations,
   requestAcpElicitation,
   resolveAcpElicitationRequest,
 } from '../elicitationRequests';
@@ -66,6 +67,66 @@ describe('ACP elicitation requests', () => {
   afterEach(() => {
     for (const sessionId of TEST_SESSION_IDS) {
       cancelAcpElicitationRequestsForSession(sessionId);
+    }
+  });
+
+  it('does not let an unmarked MCP form or a mismatched schema act as a native question', async () => {
+    const responses = [
+      requestAcpElicitation(
+        { ...formRequest('session-1'), _meta: { goose: { askUser: { requester: 'Goose' } } } },
+        true
+      ),
+      requestAcpElicitation(
+        {
+          ...formRequest('session-1'),
+          requestedSchema: { type: 'object', properties: { answer: { type: 'string' } } },
+        },
+        true
+      ),
+    ];
+    const requests = vi.mocked(acpChatSessionActions.applyElicitationRequest).mock.calls;
+    for (const [request] of requests) {
+      expect(request.question).toBeUndefined();
+      resolveAcpElicitationRequest(request.sessionId, request.id, {});
+    }
+    for (const response of responses)
+      await expect(response).resolves.toEqual({ action: 'accept', content: {} });
+  });
+
+  it('drops the disconnected form timer and only accepts the reissued request until server expiry', async () => {
+    vi.useFakeTimers();
+    try {
+      const request: CreateElicitationRequest = {
+        mode: 'form',
+        sessionId: 'session-1',
+        message: 'Which model?',
+        requestedSchema: { type: 'object', properties: { answer: { type: 'string' } } },
+        _meta: {
+          goose: {
+            elicitationId: 'q',
+            elicitationRemainingMs: 2500,
+            askUser: { requester: 'Goose' },
+          },
+        },
+      };
+      const original = requestAcpElicitation(request);
+      const oldId = vi.mocked(acpChatSessionActions.applyElicitationRequest).mock.calls[0][0].id;
+      discardDisconnectedElicitations();
+      await expect(original).resolves.toEqual({ action: 'cancel' });
+      const fresh = requestAcpElicitation(request);
+      const current = vi.mocked(acpChatSessionActions.applyElicitationRequest).mock.calls[1][0];
+      expect(current.id).not.toBe(oldId);
+      expect(current.requester).toBeUndefined();
+      expect(resolveAcpElicitationRequest('session-1', oldId, { answer: 'stale' })).toBe(false);
+      await vi.advanceTimersByTimeAsync(2500);
+      await expect(fresh).resolves.toEqual({ action: 'cancel' });
+      expect(acpChatSessionActions.setElicitationStatus).toHaveBeenCalledExactlyOnceWith(
+        'session-1',
+        current.id,
+        'cancelled'
+      );
+    } finally {
+      vi.useRealTimers();
     }
   });
 

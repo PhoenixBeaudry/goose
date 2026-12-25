@@ -13,6 +13,7 @@ export async function acpPromptSession(
   const client = await getAcpClient();
   return client.connection.agent.request(methods.agent.session.prompt, {
     sessionId,
+    _meta: client.sessionMeta,
     prompt: messageToAcpPromptContent(message),
   });
 }

@@ -72,6 +72,7 @@ pub(super) use ops_retry::RetryOperation;
 pub(super) use ops_skills::{GooseSkillSource, NO_SKILLS_HELP};
 pub(super) use ops_status::StatusOperation;
 pub(super) use ops_stop_hook::{StopHookOperation, DEFAULT_BLOCK_CAP};
+pub(crate) use ops_subagent::readable_output;
 pub(super) use ops_subagent::DELEGATED_META_KEY;
 pub(super) use ops_subdirectory_hints::SubdirectoryHintOperation;
 pub(super) use ops_thinking_recovery::ThinkingRecoveryOperation;

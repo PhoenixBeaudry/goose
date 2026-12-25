@@ -12,7 +12,8 @@ import {
   handleAcpProviderDeviceCodeNotification,
   handleAcpSessionNotification,
 } from './chatNotifications';
-import { requestAcpElicitation } from './elicitationRequests';
+import { acpChatSessionActions } from './chatSessionStore';
+import { discardDisconnectedElicitations, requestAcpElicitation } from './elicitationRequests';
 import {
   connectGooseAcpClient,
   type GooseAcpCallbacks,
@@ -22,7 +23,7 @@ import { requestAcpPermission } from './permissionRequests';
 import { requestAcpRecipeParams } from './recipeParamRequests';
 
 type AcpConnection = {
-  client: GooseAcpClient;
+  client: GooseAcpClient & { sessionMeta: { gooseKeepAlive: true } | undefined };
   initializeResponse: InitializeResponse;
 };
 
@@ -39,7 +40,11 @@ let connectionGeneration = 0;
 let recovering = false;
 const recoveryListeners = new Set<AcpRecoveryListener>();
 
-export async function getAcpClient(): Promise<GooseAcpClient> {
+export function getAcpConnectionGeneration(): number {
+  return connectionGeneration;
+}
+
+export async function getAcpClient(): Promise<AcpConnection['client']> {
   return (await getConnection()).client;
 }
 
@@ -78,12 +83,16 @@ function recoverConnection(immediate: boolean): void {
     return;
   }
 
-  setRecovering(true);
   const previousConnection = currentConnection;
   connectionGeneration += 1;
   currentConnection = null;
   pendingConnection = null;
   previousConnection?.client.connection.close();
+  if (previousConnection) {
+    discardDisconnectedElicitations();
+    acpChatSessionActions.prepareForReconnect(Boolean(previousConnection.client.sessionMeta));
+  }
+  setRecovering(true);
 
   const generation = connectionGeneration;
   const recoveryAttempt = immediate
@@ -140,7 +149,11 @@ async function openConnection(generation: number): Promise<AcpConnection> {
 
   // Electron treats an explicitly passed undefined protocol as a subprotocol.
   const stream = createWebSocketStream(backend.acpUrl, { protocols: [] });
-  const client = connectGooseAcpClient(stream, createClientCallbacks(backend.isManagedBackend));
+  const client: AcpConnection['client'] = {
+    ...connectGooseAcpClient(stream, createClientCallbacks(backend.isManagedBackend, generation)),
+    // The lease is authoritative even for windows that inherited an external connection.
+    sessionMeta: backend.isManagedBackend === false ? { gooseKeepAlive: true } : undefined,
+  };
 
   try {
     const initializeResponse = await withTimeout(
@@ -216,13 +229,22 @@ function delay(delayMs: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, delayMs));
 }
 
-function createClientCallbacks(isManagedBackend: boolean): GooseAcpCallbacks {
+function createClientCallbacks(isManagedBackend: boolean, generation: number): GooseAcpCallbacks {
   return {
     requestPermission: requestAcpPermission,
-    createElicitation: (request) => requestAcpElicitation(request, isManagedBackend),
+    createElicitation: async (request) =>
+      generation === connectionGeneration
+        ? requestAcpElicitation(request, isManagedBackend)
+        : { action: 'cancel' },
     unstable_sessionRecipeRequestParams: requestAcpRecipeParams,
-    sessionUpdate: handleAcpSessionNotification,
-    unstable_sessionUpdate: handleAcpGooseSessionNotification,
+    // On a peer close the SDK may still dispatch buffered notifications from the old socket.
+    sessionUpdate: async (notification) => {
+      if (generation === connectionGeneration) await handleAcpSessionNotification(notification);
+    },
+    unstable_sessionUpdate: async (notification) => {
+      if (generation === connectionGeneration)
+        await handleAcpGooseSessionNotification(notification);
+    },
     unstable_providerDeviceCode: handleAcpProviderDeviceCodeNotification,
   };
 }

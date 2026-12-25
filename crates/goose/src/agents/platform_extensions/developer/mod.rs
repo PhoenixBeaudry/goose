@@ -5,6 +5,7 @@ pub mod shell;
 mod shell_output_streaming;
 mod shell_process;
 pub mod tree;
+mod worker_limits;
 
 use crate::agents::platform_extensions::PlatformExtension;
 use crate::agents::ToolCallContext;
@@ -214,6 +215,8 @@ impl PlatformExtension for DeveloperClient {
                         Some(&ctx.session_id),
                         ctx.notification_emitter().cloned(),
                         cancel_token,
+                        ctx.services()
+                            .is_some_and(|services| services.worker_active(&ctx.session_id)),
                     )
                     .await),
                 Err(error) => Ok(ShellTool::error_result(&format!("Error: {error}"), None)),

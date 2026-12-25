@@ -28,6 +28,40 @@ describe('ChatSessionsContainer', () => {
     vi.clearAllMocks();
   });
 
+  it('prioritizes the visible session and discards a stale restore queue', async () => {
+    let onRecoveryChanged!: (recovering: boolean) => void;
+    vi.mocked(subscribeToAcpRecovery).mockImplementation((listener) => {
+      onRecoveryChanged = listener;
+      return () => undefined;
+    });
+    render(
+      <ChatSessionsContainer
+        setChat={vi.fn()}
+        activeSessions={['session-1', 'session-2', 'session-3', 'session-4'].map((sessionId) => ({
+          sessionId,
+        }))}
+        liveVoice={{
+          activeSessionId: null,
+          liveVoiceSessionId: null,
+          phase: 'idle',
+          muted: false,
+          start: vi.fn(),
+          stop: vi.fn(),
+          toggleMute: vi.fn(),
+        }}
+      />
+    );
+    const restore = vi.mocked(acpChatSessionController.restoreSession);
+    onRecoveryChanged(false);
+    expect(restore.mock.calls).toEqual([['session-1'], ['session-4']]);
+    onRecoveryChanged(true);
+    await Promise.resolve();
+    expect(restore).toHaveBeenCalledTimes(2);
+    onRecoveryChanged(false);
+    await Promise.resolve();
+    expect(restore).toHaveBeenCalledTimes(6);
+  });
+
   it('restores active chat sessions after ACP reconnects', () => {
     let onRecoveryChanged: ((recovering: boolean) => void) | undefined;
     vi.mocked(subscribeToAcpRecovery).mockImplementation((listener) => {

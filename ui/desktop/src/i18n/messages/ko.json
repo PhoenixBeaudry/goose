@@ -1,4 +1,31 @@
 {
+  "agentQuestion.answer": {
+    "defaultMessage": "답변"
+  },
+  "agentQuestion.answered": {
+    "defaultMessage": "답변 완료"
+  },
+  "agentQuestion.custom": {
+    "defaultMessage": "직접 답변 입력…"
+  },
+  "agentQuestion.external": {
+    "defaultMessage": "외부 백엔드"
+  },
+  "agentQuestion.recommended": {
+    "defaultMessage": "권장"
+  },
+  "agentQuestion.respond": {
+    "defaultMessage": "질문에 답변"
+  },
+  "agentQuestion.send": {
+    "defaultMessage": "답변 보내기"
+  },
+  "agentQuestion.skip": {
+    "defaultMessage": "건너뛰기"
+  },
+  "agentQuestion.skipped": {
+    "defaultMessage": "건너뜀"
+  },
   "announcementModal.gotIt": {
     "defaultMessage": "알았어요!"
   },
@@ -1534,6 +1561,24 @@
   },
   "instructionsEditor.title": {
     "defaultMessage": "지침 편집기"
+  },
+  "interruptedRun.advice": {
+    "defaultMessage": "저장된 진행 상황은 유지됩니다. 계속하기 전에 완료된 작업을 확인하세요."
+  },
+  "interruptedRun.draft": {
+    "defaultMessage": "이어갈 메시지 작성"
+  },
+  "interruptedRun.oom": {
+    "defaultMessage": "서버 메모리가 부족했습니다."
+  },
+  "interruptedRun.prompt": {
+    "defaultMessage": "저장된 진행 상황과 현재 파일을 검토하세요. 미완료 작업만 계속하고 외부에 영향을 주는 작업을 반복하기 전에 확인을 요청하세요."
+  },
+  "interruptedRun.restart": {
+    "defaultMessage": "서버가 다시 시작되었습니다."
+  },
+  "interruptedRun.unknown": {
+    "defaultMessage": "실행이 예기치 않게 중지되었습니다."
   },
   "jsonSchemaEditor.cancel": {
     "defaultMessage": "취소"
@@ -3803,6 +3848,9 @@
   "sessions.close": {
     "defaultMessage": "닫기"
   },
+  "sessions.delete.busy": {
+    "defaultMessage": "이 채팅을 삭제하기 전에 진행 중인 작업을 중지하세요."
+  },
   "sessions.delete.message": {
     "defaultMessage": "\"{name}\" 세션을 삭제하시겠습니까? 이 작업은 취소할 수 없습니다."
   },
@@ -3889,6 +3937,9 @@
   },
   "sessions.toast.updated": {
     "defaultMessage": "세션 설명이 업데이트되었습니다."
+  },
+  "settings.agentLoop.operations.contextCompaction.capacity": {
+    "defaultMessage": "토큰 {count, number}개"
   },
   "settings.appearance.description": {
     "defaultMessage": "시스템에서 goose가 표시되는 방식을 설정합니다."
@@ -4262,12 +4313,6 @@
   "subRecipeModal.subtitle": {
     "defaultMessage": "레시피 실행 시 도구로 호출할 수 있는 서브레시피를 구성합니다."
   },
-  "subagentSessionNotice.loadLatestProgress": {
-    "defaultMessage": "최신 진행 상황 불러오기"
-  },
-  "subagentSessionNotice.notice": {
-    "defaultMessage": "하위 에이전트 진행 상황은 여기에 실시간으로 표시되지 않습니다."
-  },
   "switchModelModal.backToModelList": {
     "defaultMessage": "모델 목록으로 돌아가기"
   },
@@ -4391,6 +4436,177 @@
   "switchModelModal.useOtherProvider": {
     "defaultMessage": "다른 제공업체 이용"
   },
+  "team.acceptance": {
+    "defaultMessage": "완료 조건"
+  },
+  "team.actionFailed": {
+    "defaultMessage": "요청에 실패했습니다. {error}"
+  },
+  "team.activity": {
+    "defaultMessage": "활동"
+  },
+  "team.approval": {
+    "defaultMessage": "입력 요청"
+  },
+  "team.assignment": {
+    "defaultMessage": "할당된 작업"
+  },
+  "team.assistant": {
+    "defaultMessage": "응답"
+  },
+  "team.attention": {
+    "defaultMessage": "확인 필요 ({count})"
+  },
+  "team.background": {
+    "defaultMessage": "백그라운드"
+  },
+  "team.blocked": {
+    "defaultMessage": "차단됨"
+  },
+  "team.cancel": {
+    "defaultMessage": "중지"
+  },
+  "team.cancelled": {
+    "defaultMessage": "취소됨"
+  },
+  "team.close": {
+    "defaultMessage": "에이전트 패널 닫기"
+  },
+  "team.completed": {
+    "defaultMessage": "완료"
+  },
+  "team.confirm": {
+    "defaultMessage": "에이전트를 중지할까요?"
+  },
+  "team.coordinator": {
+    "defaultMessage": "코디네이터"
+  },
+  "team.created": {
+    "defaultMessage": "생성일"
+  },
+  "team.dependsOn": {
+    "defaultMessage": "종속 대상"
+  },
+  "team.dock": {
+    "defaultMessage": "에이전트 패널 고정"
+  },
+  "team.done": {
+    "defaultMessage": "{total}개 중 {done}개 완료"
+  },
+  "team.error": {
+    "defaultMessage": "오류"
+  },
+  "team.execution": {
+    "defaultMessage": "실행"
+  },
+  "team.expand": {
+    "defaultMessage": "에이전트 패널 확장"
+  },
+  "team.external": {
+    "defaultMessage": "외부"
+  },
+  "team.failed": {
+    "defaultMessage": "실패"
+  },
+  "team.files": {
+    "defaultMessage": "할당된 파일"
+  },
+  "team.foreground": {
+    "defaultMessage": "포그라운드"
+  },
+  "team.instruction": {
+    "defaultMessage": "이 에이전트에게 지시하기…"
+  },
+  "team.interrupted": {
+    "defaultMessage": "중단됨"
+  },
+  "team.keep": {
+    "defaultMessage": "계속 실행"
+  },
+  "team.latest": {
+    "defaultMessage": "최신으로 이동"
+  },
+  "team.loading": {
+    "defaultMessage": "활동 불러오는 중…"
+  },
+  "team.missing": {
+    "defaultMessage": "이 에이전트를 사용할 수 없습니다."
+  },
+  "team.model": {
+    "defaultMessage": "모델"
+  },
+  "team.noActivity": {
+    "defaultMessage": "아직 활동이 없습니다"
+  },
+  "team.note": {
+    "defaultMessage": "공유 메모"
+  },
+  "team.open": {
+    "defaultMessage": "에이전트 활동 보기"
+  },
+  "team.output": {
+    "defaultMessage": "출력"
+  },
+  "team.parent": {
+    "defaultMessage": "할당자"
+  },
+  "team.prompt": {
+    "defaultMessage": "지시 사항"
+  },
+  "team.queued": {
+    "defaultMessage": "대기열에 있음"
+  },
+  "team.recent": {
+    "defaultMessage": "최근 활동 표시 중"
+  },
+  "team.reconnect": {
+    "defaultMessage": "업데이트 일시 중지됨"
+  },
+  "team.retry": {
+    "defaultMessage": "다시 시도"
+  },
+  "team.role": {
+    "defaultMessage": "역할"
+  },
+  "team.running": {
+    "defaultMessage": "실행 중"
+  },
+  "team.runningCount": {
+    "defaultMessage": "{count}개 실행 중"
+  },
+  "team.sent": {
+    "defaultMessage": "지시를 보냈습니다"
+  },
+  "team.session": {
+    "defaultMessage": "세션 ID"
+  },
+  "team.steer": {
+    "defaultMessage": "지시 보내기"
+  },
+  "team.stopping": {
+    "defaultMessage": "중지를 요청했습니다"
+  },
+  "team.title": {
+    "defaultMessage": "에이전트"
+  },
+  "team.tokens": {
+    "defaultMessage": "토큰 {count, number}개"
+  },
+  "team.tool": {
+    "defaultMessage": "도구 호출"
+  },
+  "team.toolCount": {
+    "defaultMessage": "도구 호출 {count, number}회"
+  },
+  "team.toolResult": {
+    "defaultMessage": "도구 결과"
+  },
+  "team.updated": {
+    "defaultMessage": "마지막 업데이트"
+  },
+  "team.waiting": {
+    "defaultMessage": "대기 중"
+  },
   "telemetryConsentPrompt.description": {
     "defaultMessage": "goose 개선을 위해 익명의 사용 데이터를 공유하시겠습니까? 대화, 코드 또는 개인 데이터는 수집하지 않습니다."
   },
@@ -4495,9 +4711,6 @@
   },
   "toolCallWithResponse.toolResultAlt": {
     "defaultMessage": "도구 결과"
-  },
-  "toolCallWithResponse.viewSubagentSession": {
-    "defaultMessage": "하위 에이전트 세션 보기"
   },
   "toolConfirmation.allowToolCallWithName": {
     "defaultMessage": "{toolName}을 허용하시겠습니까?"
@@ -4740,7 +4953,7 @@
     "defaultMessage": "차단 한도"
   },
   "settings.agentLoop.operations.contextCompaction.description": {
-    "defaultMessage": "컨텍스트 창이 가득 차기 전에 대화 기록을 요약합니다."
+    "defaultMessage": "각 모델의 컨텍스트 창에 맞춰 이전 메시지를 자동으로 요약하고 답변을 위한 공간을 확보합니다."
   },
   "settings.agentLoop.operations.contextCompaction.title": {
     "defaultMessage": "컨텍스트 압축"
@@ -4783,12 +4996,6 @@
   },
   "settings.agentLoop.operations.stopHooks.title": {
     "defaultMessage": "중지 훅"
-  },
-  "settings.agentLoop.operations.threshold.label": {
-    "defaultMessage": "임계값 %"
-  },
-  "settings.agentLoop.operations.tokenLimit.label": {
-    "defaultMessage": "토큰 한도"
   },
   "settings.agentLoop.operations.toolPairCompaction.description": {
     "defaultMessage": "이전 도구 요청과 응답을 요약하여 컨텍스트를 절약합니다. 비워 두면 컷오프가 자동으로 설정됩니다."
